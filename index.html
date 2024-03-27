@@ -2,8 +2,8 @@
 <html lang="en">
 
 <head>
-  <title>SmartCine</title>
-  <link rel="shortcut icon" type="image/x-icon" href="https://svgshare.com/i/14aW.svg" />
+  <title>SmartCine - Movie Recommender ChatBot</title>
+  <link rel="shortcut icon" type="image/x-icon" href="https://svgshare.com/i/KJd.svg" />
   <link rel="stylesheet" href="{{ url_for('static', filename='stylesheets/style.css') }}" />
   <meta property="og:title" content="SmartCine">
   <meta property="og:description"
@@ -13,10 +13,10 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:site" content="@FNTey" />
   <meta name="twitter:creator" content="@FNTey">
-  <meta name="twitter:title" content="Moviebot">
+  <meta name="twitter:title" content="SmartCine">
   <meta name="twitter:description"
     content="An NLP powered movie recommendation chatbot, written in Python, HTML/CSS and JavaScript.">
-  <meta name="twitter:image" content="https://nlp-moviebot.vercel.app/static/assets/thumbnail.png">
+  <meta name="twitter:image" content="https://nlp-SmartCine.vercel.app/static/assets/thumbnail.png">
 
   <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.2.1/jquery.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -29,20 +29,20 @@
 <body>
   <div class="title-header">
     <h1>
-      SmartCine
+      <img src="https://svgshare.com/i/KJd.svg" alt="SmartCine" style="width:40px;height:40px; align:center;" /> SmartCine
     </h1>
-    <p>Movie Recommendation Chatbot By Arindham and Anirudh</p>
+    <p>A personalized Movie Recommender Chatbot using Cosine Similarity</p>
   </div>
   <div class="box"></div>
   <div class="boxed">
     <div>
       <div id="chatbox">
         <div class="welcome-bubble">
-          <img class="bot-image" src="https://svgshare.com/i/14_e.svg" alt="Moviebot" />
+          <img class="bot-image" src="https://svgshare.com/i/KJd.svg" alt="SmartCine" />
 
           <div class="speech-bubble-bot botText">
             <div>
-              Hi! I'm MovieBot! What movie genre(s) are you interested in?
+              Hi! I'm SmartCine! What movie genre(s) are you interested in?
               <br>
               <i style="font-size: 16px; color: rgb(17, 39, 100)">(if multiple, please separate them with a comma)</i>
             </div>
@@ -58,8 +58,9 @@
       </div>
     </div>
   </div>
-</body>
 
-<script src="{{url_for('static', filename='javascript/script.js')}}"></script>
+  <!-- Include your JavaScript file -->
+  <script src="{{url_for('static', filename='javascript/script.js')}}"></script>
+</body>
 
 </html>
