@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SmartCine Research Lab</title>
+  <link rel="icon" href="{{ url_for('static', filename='img/logo.svg') }}" type="image/svg+xml">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;650&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <style>
+    .lab { padding: 36px clamp(16px,4vw,48px) 60px; max-width: 1400px; margin: 0 auto; }
+    .lab h1 { font-size: clamp(28px, 4vw, 40px); font-weight: 600; letter-spacing: -.03em; margin: 0; }
+    .lab h2 { font-weight: 600; letter-spacing: -.01em; }
+    .labtop { display:flex; align-items:center; gap:12px; padding: 16px clamp(16px,4vw,48px); border-bottom: 1px solid var(--line); }
+    .labtop a { display:flex; align-items:center; gap:9px; font-weight:600; }
+    .lab .lead { color: var(--muted); max-width: 820px; font-size: 16px; }
+    .panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 22px; margin-top: 22px; }
+    .panel h2 { font-size: 20px; margin-bottom: 12px; }
+    .pipe { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+    .stage { background: var(--side); border-radius: 10px; padding: 14px; border-top: 2px solid var(--text); font-size: 13px; color: var(--text-2); }
+    .stage b { display: block; font-size: 15px; color: var(--text); margin-bottom: 6px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 10px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    th:first-child, td:first-child { text-align: left; }
+    th { color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--card); }
+    tr.ours td { color: var(--text); font-weight: 600; background: var(--side); }
+    td.best { color: var(--text); text-decoration: underline; font-weight: 800; }
+    .scroll { overflow-x: auto; }
+    .bars { display: grid; gap: 8px; }
+    .bar { display: grid; grid-template-columns: 260px 1fr 70px; gap: 12px; align-items: center; font-size: 13px; }
+    .bar .track { height: 10px; background: var(--side); border-radius: 7px; overflow: hidden; }
+    .bar .fill { height: 100%; border-radius: 7px; background: var(--faint); }
+    .bar.ours .fill { background: var(--text); }
+    .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+    .kv div { background: var(--side); border-radius: 10px; padding: 14px; }
+    .kv b { display: block; font-size: 22px; font-weight: 650; }
+    .kv small { color: var(--muted); }
+    .two { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+    select { background: var(--side); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+    @media (max-width: 900px) { .pipe, .two { grid-template-columns: 1fr; } .bar { grid-template-columns: 140px 1fr 60px; } }
+  </style>
+</head>
+<body>
+  <header class="labtop"><a href="/"><img src="{{ url_for('static', filename='img/logo.svg') }}" alt="" width="24" height="24">SmartCine</a><span class="muted">/ Research Lab</span>
+    <a href="/" class="ask" style="margin-left:auto;font-weight:500">Back to chat</a></header>
+  <main class="lab">
+    <h1>Research Lab</h1>
+    <p class="lead">SmartCine v2 extends the hybrid framework of <i>“Enhancing Movie Recommendations: A Comparative Study of Filtering Techniques”</i> (ICSCSS 2025) with
+      implicit-feedback autoencoders, a content→collaborative cold-start bridge, semantic retrieval, online bandit fusion and DPP diversification.
+      Everything below is reproducible with <code>scripts/train_and_evaluate.py</code>.</p>
+
+    <section class="panel"><h2>Live system</h2><div class="kv" id="kv"></div></section>
+
+    <section class="panel"><h2>Inference pipeline</h2>
+      <div class="pipe">
+        <div class="stage" ><b>1 · Understand</b>Rule + retrieval NLU: genres, languages, eras, ratings, runtime, negations; people & titles resolved via TMDB + fuzzy matching.</div>
+        <div class="stage" ><b>2 · Retrieve</b>Live TMDB discover/trending/recs + EASE neighbours + bge-small semantic search over the cached catalogue.</div>
+        <div class="stage" ><b>3 · Score</b>8 channels: EASE<sup>R</sup>, PureSVD/CB2CF, taste embedding, query embedding, TF-IDF soup, TMDB crowd, Bayesian quality, serendipity.</div>
+        <div class="stage" ><b>4 · Fuse</b>Weighted Reciprocal Rank Fusion; weights = offline priors × Thompson samples from per-user Beta posteriors.</div>
+        <div class="stage" ><b>5 · Diversify</b>Fast greedy DPP MAP (Chen et al. 2018), MMR or Steck calibration, controlled by the relevance↔discovery slider.</div>
+        <div class="stage" ><b>6 · Explain & learn</b>Exact EASE attribution, shared people, Jaccard overlap; 👍/➕/👎 update posteriors in real time.</div>
+      </div>
+    </section>
+
+    <section class="panel"><h2>Offline evaluation, warm start <small class="muted" id="proto"></small></h2>
+      <div class="scroll"><table id="warm"></table></div>
+    </section>
+
+    <div class="two">
+      <section class="panel"><h2>Compare models on <select id="metric"></select></h2><div class="bars" id="bars"></div></section>
+      <section class="panel"><h2>Cold-start: movies with zero interactions</h2><div class="bars" id="cold"></div>
+        <p class="muted" style="font-size:13px">The CB2CF bridge maps content (bge embedding + metadata) into the collaborative factor space, so a movie released this week can be ranked collaboratively before anyone has rated it, which addresses the cold-start limitation noted in the paper.</p></section>
+    </div>
+
+    <section class="panel"><h2>Your online fusion weights (Thompson sampling)</h2>
+      <p class="muted" style="font-size:13px">Each channel is a bandit arm with a Beta(α, β) posterior. 👍 / ➕ on a recommendation rewards the channels that surfaced it (credit ∝ their RRF share); 👎 penalises them.</p>
+      <div class="bars" id="bandit"></div></section>
+  </main>
+  <script type="module">
+    const $ = s => document.querySelector(s);
+    const NAMES = { ease: "EASE collaborative", svd: "PureSVD / CB2CF", semantic: "Taste embedding", query: "Your words", lexical: "Cast·crew·keywords (TF-IDF)", tmdb: "TMDB crowd", quality: "Quality prior", explore: "Serendipity" };
+    const LOWER = new Set(["ils@10", "gini@10"]);
+    const d = await (await fetch("/api/lab")).json();
+    $("#kv").innerHTML = [
+      ["Movies in local catalogue", d.catalogue?.toLocaleString()], ["Movies in CF model", d.cf_items?.toLocaleString()],
+      ["Training interactions", d.meta?.interactions?.toLocaleString()], ["Embedding model", (d.embedder || "off").split("/").pop()],
+      ["EASE λ (tuned)", d.meta?.ease_lambda], ["Trained", d.meta?.trained]].map(([k, v]) => `<div><b>${v ?? "–"}</b><small>${k}</small></div>`).join("");
+    if (d.results) {
+      const W = d.results.warm, models = Object.keys(W), cols = ["recall@10", "ndcg@10", "precision@10", "f1@10", "hit@10", "mrr@20", "coverage@10", "novelty@10", "ils@10", "personalization@10", "gini@10"];
+      $("#proto").textContent = "· " + d.meta.protocol;
+      const best = {}; cols.forEach(c => { const v = models.map(m => W[m][c]); best[c] = LOWER.has(c) ? Math.min(...v) : Math.max(...v); });
+      $("#warm").innerHTML = `<tr><th>Model</th>${cols.map(c => `<th>${c} ${LOWER.has(c) ? "↓" : "↑"}</th>`).join("")}</tr>` +
+        models.map(m => `<tr class="${m.startsWith("SmartCine v2") ? "ours" : ""}"><td>${m}</td>${cols.map(c => `<td class="${W[m][c] === best[c] ? "best" : ""}">${W[m][c].toFixed(4)}</td>`).join("")}</tr>`).join("");
+      $("#metric").innerHTML = cols.map(c => `<option>${c}</option>`).join("");
+      const draw = c => { const mx = Math.max(...models.map(m => W[m][c])) || 1;
+        $("#bars").innerHTML = models.map(m => `<div class="bar ${m.startsWith("SmartCine v2") ? "ours" : ""}"><span>${m}</span><div class="track"><div class="fill" style="width:${100 * W[m][c] / mx}%"></div></div><span>${W[m][c].toFixed(4)}</span></div>`).join(""); };
+      $("#metric").onchange = e => draw(e.target.value); draw("ndcg@10");
+      const C = d.results.cold, cm = Object.keys(C), cx = Math.max(...cm.map(m => C[m]["recall@20"]));
+      $("#cold").innerHTML = cm.map(m => `<div class="bar ${m.includes("CB2CF") ? "ours" : ""}"><span>${m}</span><div class="track"><div class="fill" style="width:${100 * C[m]["recall@20"] / cx}%"></div></div><span>${C[m]["recall@20"].toFixed(4)}</span></div>`).join("") + '<small class="muted">metric: recall@20 among cold movies</small>';
+    } else { $("#warm").innerHTML = "<tr><td>Run scripts/train_and_evaluate.py to generate results.</td></tr>"; }
+    const B = d.bandit;
+    $("#bandit").innerHTML = Object.entries(B).map(([k, v]) => `<div class="bar"><span>${NAMES[k] || k} <small class="muted">α=${v.alpha.toFixed(1)} β=${v.beta.toFixed(1)}</small></span><div class="track"><div class="fill" style="width:${v.mean * 100}%;background:var(--text)"></div></div><span>${(v.mean * 100).toFixed(0)}%</span></div>`).join("");
+  </script>
+</body>
+</html>

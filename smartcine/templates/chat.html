@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SmartCine</title>
+  <meta name="description" content="SmartCine: a conversational movie recommender.">
+  <link rel="icon" href="{{ url_for('static', filename='img/logo.svg') }}" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;600;650&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side">
+    <a class="brand" href="/"><img src="{{ url_for('static', filename='img/logo.svg') }}" alt="">SmartCine</a>
+    <a class="new-thread" href="/" id="newThread">New thread <kbd>⌘K</kbd></a>
+    <a class="nav-item on" href="/"><svg class="i" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7M5 10v10h14V10"/></svg>Home</a>
+    <a class="nav-item" href="#" id="myListBtn"><svg class="i" viewBox="0 0 24 24"><path d="M6 4h12v17l-6-4-6 4z"/></svg>My List</a>
+    <a class="nav-item" href="/lab"><svg class="i" viewBox="0 0 24 24"><path d="M9 3v6L4 19a1.5 1.5 0 0 0 1.3 2h13.4A1.5 1.5 0 0 0 20 19l-5-10V3M8 3h8M7 15h10"/></svg>Research Lab</a>
+    <h6>Recent</h6>
+    <nav class="history" id="history"></nav>
+    <div class="side-foot">
+      <button class="nav-item" id="resetBtn"><svg class="i" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg>Reset my taste</button>
+    </div>
+  </aside>
+
+  <main class="main" id="main">
+    <button class="round menu-btn" id="menuBtn" aria-label="Menu"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+
+    <section class="home" id="home">
+      <h1>What do you want to watch?</h1>
+      <form class="composer" id="homeForm">
+        <textarea id="homeInput" rows="2" placeholder="Describe a mood, a genre, an actor, or a movie you loved…" autofocus></textarea>
+        <div class="composer-row">
+          <label class="pill-select" title="Diversity re-ranker">
+            <svg class="i" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+            <select id="rerank"><option value="dpp">Diverse (DPP)</option><option value="mmr">Balanced (MMR)</option><option value="calibrated">Calibrated</option><option value="none">Most relevant</option></select>
+          </label>
+          <label class="pill-select" title="Relevance vs discovery">Discovery <input type="range" id="diversity" min="0.3" max="0.95" step="0.05" value="0.75"> Relevance</label>
+          <button class="send" id="homeSend" disabled aria-label="Ask"><svg class="i" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+        </div>
+      </form>
+      <div class="starters" id="starters"></div>
+      {% if not configured %}<p class="setup-note">Add your free TMDB token to <code>.env</code> to start (see README).</p>{% endif %}
+    </section>
+
+    <section class="thread" id="thread" hidden></section>
+    <div class="followup" id="followup" hidden>
+      <form class="composer" id="followForm">
+        <textarea id="followInput" rows="1" placeholder="Ask a follow-up…"></textarea>
+        <button class="send" id="followSend" disabled aria-label="Ask"><svg class="i" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+      </form>
+    </div>
+  </main>
+</div>
+<script src="{{ url_for('static', filename='js/chat.js') }}" type="module"></script>
+</body>
+</html>

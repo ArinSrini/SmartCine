@@ -1,4 +1,30 @@
-venv
-lib
-bin
+# secrets
+.env
+*.env.local
+
+# local backend (SQLite cache / catalogue / feedback) - rebuilt from the TMDB API
+instance/
+
+# raw datasets & training intermediates - never commit (GitHub limit is 100 MB per file)
+data/
+*.csv
+*.tsv
+*.tsv.gz
+*.zip
+*.npy
+!models/*.npz
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+pyvenv.cfg
+.pytest_cache/
+.ipynb_checkpoints/
+
+# os / editors
 .DS_Store
+.vscode/*
+!.vscode/settings.json
+.idea/

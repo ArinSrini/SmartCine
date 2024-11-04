@@ -1,40 +1,105 @@
-<h1 align="center">
-    🤖 MovieBot
-</h1>
-<h2 align="center">
-    🔧 Built Using
-    <br></br>
-    <p align="center">
-        <img src="https://img.shields.io/badge/HTML5-E34F26?style=for-the-badge&logo=html5&logoColor=white" />
-        <img src="https://img.shields.io/badge/CSS3-1572B6?style=for-the-badge&logo=css3&logoColor=white" />
-        <img src="https://img.shields.io/badge/JavaScript-323330?style=for-the-badge&logo=javascript&logoColor=F7DF1E" />
-        <img src="https://img.shields.io/badge/Python-14354C?style=for-the-badge&logo=python&logoColor=white" />
-        <img src="https://img.shields.io/badge/Flask-000000?style=for-the-badge&logo=flask&logoColor=white" />
-        <img src="https://img.shields.io/badge/Visual_Studio_Code-0078D4?style=for-the-badge&logo=visual%20studio%20code&logoColor=white" />
-    </p>
-</h2>
-Code repository for MovieBot – an NLP-powered movie recommendation chatbot, written in Python, HTML/CSS and JavaScript as a part of Final Year Project for SRM Institute of Science and Technology. Uses Cosine Similarity model under-the-hood.
+# SmartCine v2 🎬
 
-## ▶️ Demo
+**A conversational, research-grade hybrid movie recommender.** The chat is the product: a
+minimalist, Perplexity-style assistant. Every movie it suggests opens a full movie page with plot,
+cast, trailers, budget/revenue and where to watch in India.
+Ask in plain words: *"Tamil thrillers with Vijay Sethupathi"*, *"something like Interstellar but under
+2 hours"*, *"feel-good Malayalam movies rated 7+"*, *"upcoming Telugu action"*. SmartCine retrieves
+live from TMDB and ranks with a fusion of eight signals: collaborative, cold-start, semantic, lexical,
+crowd, quality, serendipity and your own words. It re-ranks for diversity and explains every pick.
 
-https://github.com/KG-1510/Movie-recommender-bot/assets/60519359/fce21b97-bf54-4adb-9b6e-dad4fcffc927
+Built by Arindham Srinivasan & Anirudh Narayanan (VIT Chennai). It extends the authors' ICSCSS 2025 paper
+*"Enhancing Movie Recommendations: A Comparative Study of Filtering Techniques"*
+(doi:10.1109/ICSCSS64956.2025.11501030). See [`docs/RESEARCH.md`](docs/RESEARCH.md) and
+[`docs/EVALUATION.md`](docs/EVALUATION.md).
 
-## 🖥 Running this locally 
-To run this program locally, follow these steps:
+## What's new in v2
 
-1. Download the repo with `git clone https://github.com/KG-1510/Movie-recommender-bot.git`
-2. Create a virtual environment with `python3 -m venv venv`
-3. Activate your virtual environment with `source venv/bin/activate`
-4. Then, install all the required libraries with `pip install -r requirements.txt`
-5. Next, export the Flask app route with `export FLASK_APP=index.py`
-6. You will also need to export the Flask environment with `export FLASK_ENV=development`
-7. Download the .csv files to the root of the project (the dataset needs to be downloaded from Kaggle)
-- https://www.kaggle.com/datasets/rounakbanik/the-movies-dataset?select=credits.csv
-- https://www.kaggle.com/datasets/rounakbanik/the-movies-dataset?select=keywords.csv
-- https://www.kaggle.com/datasets/rounakbanik/the-movies-dataset?select=movies_metadata.csv
+| | v1 (2024) | v2 |
+|---|---|---|
+| Data | 1+ GB of Kaggle CSVs in the repo (first 10k movies, up to 2017) | **Live TMDB API** + local SQLite cache: every new release, every language, repo ≈ 10 MB |
+| Content model | CountVectorizer on a word soup, full 10k×10k cosine per request | Word soup kept as a TF-IDF channel **+ bge-small sentence embeddings** |
+| Collaborative | SVD only in an evaluation notebook | **EASE<sup>R</sup> + PureSVD** trained on MovieLens-25M (12M interactions), served in ms |
+| Cold start | – | **CB2CF bridge** (content → CF space) for brand-new movies + onboarding picker |
+| Hybrid | – | **RRF fusion with per-user Thompson-sampling weights** (learns from 👍/➕/👎) |
+| Diversity | – | **DPP / MMR / calibrated** re-ranking + relevance↔discovery slider |
+| Chat | 4 fixed questions | **Free-text NLU**: genres, moods, languages, eras, ratings, runtime, negation, people (typo-tolerant), "like X", "more", follow-up refinements |
+| UI | Single form | **Perplexity-style chat** (threads, answer + picks + related follow-ups, light/dark) and **movie pages** (title art, trailers, cast, where to stream/rent/buy in India, budget/revenue, studios, "why recommended", more like this) |
+| Research | Notebook | Reproducible **strong-generalisation evaluation** + `/lab` dashboard |
 
-<img width="305" alt="Screenshot 2023-05-09 at 3 44 00 PM" src="https://github.com/KG-1510/Movie-recommender-bot/assets/60519359/c5eb25e2-8ae7-432d-8e7b-89e83f90c3dd">
+## Quick start (macOS / Linux / Windows)
 
-Your folder structure should look something like this after downloading and moving the .csv files in the root directory.
+```bash
+cd "Movie Chatbot"
+python3 -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env        # then paste your free TMDB "API Read Access Token"
+python app.py               # → http://127.0.0.1:5000
+```
 
-9. Lastly, execute `flask run --port 8000` and your program should be running at `http://127.0.0.1:8000/`
+* Get a token at https://www.themoviedb.org/settings/api (free; use the *API Read Access Token*).
+* The first start downloads the 65 MB sentence-embedding model once (into `~/.cache/smartcine`, not the repo).
+* The app syncs this week's trending, new, upcoming and regional lists into `instance/smartcine.db` in the
+  background. `flask --app app sync` pulls a bigger catalogue.
+* Movie pages live at `/movie/<tmdb id>`. The research dashboard is at http://127.0.0.1:5000/lab
+
+## How it works
+
+```
+ user text ─► NLU (nlp.py) ─► Intent{genres, langs, years, people, seeds, text…}
+                                  │
+       ┌──────────────── candidate retrieval ─────────────────┐
+       │ TMDB discover/trending/recs · EASE neighbours ·       │
+       │ semantic search over cached catalogue                 │
+       └──────────────────────────┬───────────────────────────┘
+   8 channels: EASE · PureSVD/CB2CF · taste-emb · query-emb · TF-IDF soup · TMDB crowd · quality · explore
+                                  │  weighted RRF (Thompson-sampled weights per user)
+                                  ▼
+                 DPP diversity re-rank ─► explanations ─► UI
+                                  ▲
+           👍 / ➕ / 👎 ──► feedback table + Beta posteriors (online learning)
+```
+
+## Repository layout
+
+```
+app.py                     Flask entry point (+ `flask --app app sync`)
+smartcine/
+  config.py  db.py         settings (.env) and SQLite backend (cache, catalogue, feedback, bandit)
+  tmdb.py    sync.py       TMDB client with retry/caching; background catalogue sync
+  nlp.py                   conversational query understanding
+  text.py                  word soup (v1 method) and semantic documents
+  recsys/algorithms.py     EASE, PureSVD, ItemKNN, CB2CF, RRF, DPP, MMR, calibration, weighted rating
+  recsys/models.py         runtime CF model + live catalogue index (embeddings, TF-IDF)
+  recsys/engine.py         hybrid pipeline, bandit fusion, explanations
+  routes.py                API: /api/chat, /api/movie/<id>, /api/feedback, /api/lab
+  templates/ static/       chat.html + chat.js (assistant), movie.html + movie.js (movie page), lab.html
+models/                    compact trained artefacts (≈ 6 MB) + metadata
+scripts/                   prepare_movielens.py, fetch_training_content.py, train_and_evaluate.py
+docs/                      RESEARCH.md, EVALUATION.md, results.json
+notebooks/                 original v1 notebooks (kept for the record; tokens removed)
+tests/                     pytest unit tests
+```
+
+## Re-training the collaborative models (optional)
+
+The shipped `models/cf_models.npz` is ready to use. To reproduce it:
+
+1. Download **MovieLens-25M** from https://grouplens.org/datasets/movielens/25m/ and unzip it.
+2. `python scripts/prepare_movielens.py /path/to/ml-25m data/ml25m_implicit.npz`
+3. `python scripts/fetch_training_content.py data/ml25m_implicit.npz data/train_content.jsonl`
+4. `python scripts/train_and_evaluate.py data/ml25m_implicit.npz data/train_content.jsonl`
+
+`data/` is git-ignored. Raw datasets never go into the repo (GitHub blocks files > 100 MB).
+
+## Tests
+
+```bash
+pytest -q
+```
+
+## Credits
+
+Movie data and images: [TMDB](https://www.themoviedb.org). This product uses the TMDB API but is not
+endorsed or certified by TMDB. Interaction data: MovieLens-25M, GroupLens Research (F. M. Harper & J. A.
+Konstan, ACM TiiS 2015). Embeddings: BAAI/bge-small-en-v1.5.
