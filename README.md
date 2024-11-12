@@ -41,6 +41,22 @@ python app.py               # → http://127.0.0.1:5000
 * The first start downloads the 65 MB sentence-embedding model once (into `~/.cache/smartcine`, not the repo).
 * The app syncs this week's trending, new, upcoming and regional lists into `instance/smartcine.db` in the
   background. `flask --app app sync` pulls a bigger catalogue.
+* **Recommended once:** `flask --app app sync --deep` downloads the *complete* Tamil, Telugu, Malayalam,
+  Hindi, Kannada, Bengali and Marathi catalogues since 1950 plus ~13k well-known English films (≈ 48k
+  movies) and indexes their synopses, so plot questions like *"the Malayalam movie where a mimicry
+  artist helps a man take revenge"* can be answered. About 10–20 minutes the first time, all local.
+
+## How questions are answered
+
+| Question type | Example | How SmartCine retrieves it |
+|---|---|---|
+| People | *90s Telugu Nagarjuna Tabu family drama* | each person's complete TMDB filmography, intersected; lead roles outrank cameos |
+| Plot / "which movie is…" | *Malayalam film about a photo studio owner who vows not to wear slippers* | hybrid search over synopses: TF-IDF (exact rare words) + bge embeddings (meaning) |
+| Taste / mood | *feel-good Malayalam movies rated 7+* | TMDB discover with filters, ranked by the hybrid recommender |
+| "Like X" | *something like Interstellar but under 2 hours* | EASE / PureSVD neighbours (CB2CF bridge for post-2019 or unseen films) + semantic similarity |
+
+If nothing satisfies every constraint, the softest one (genre → rating → runtime → years) is relaxed and
+the answer says so.
 * Movie pages live at `/movie/<tmdb id>`. The research dashboard is at http://127.0.0.1:5000/lab
 
 ## How it works

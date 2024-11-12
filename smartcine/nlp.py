@@ -62,7 +62,8 @@ which that this these those is are be was were it its into very really kind type
 starring featuring directed director actor actress acted stars star cast also more less than over under
 plus new old latest recent top rated rating ratings high highly year years around between before after since
 hours hour minutes mins min long short lang language languages film's movie's lot bit few just only
-but not too so much way watched seen time night weekend friendly""".split())
+but not too so much way watched seen time night weekend friendly\nplays played playing role character guy girl man woman
+where when whose story plot about named called remember forgot title""".split())
 NUMWORDS = {"five": 5, "ten": 10, "three": 3, "twenty": 20, "fifteen": 15, "seven": 7}
 
 
@@ -222,7 +223,7 @@ class QueryParser:
         low = self._runtime(low, it)
 
         # people (open vocabulary) + residual text
-        low, people = self._people(low, t)
+        low, people = self._people(low, t, it.languages)
         it.people = people
         residual = [w for w in re.findall(r"[a-z0-9'\-]+", low) if w not in STOP and len(w) > 2]
         it.text = " ".join(themes + residual)
@@ -332,7 +333,7 @@ class QueryParser:
                 low = low.replace(m.group(0), " ")
         if re.search(r"\b(hidden gems?|underrated|under-rated|lesser[- ]known|obscure|under the radar|indie)\b", low):
             it.min_rating = max(it.min_rating or 0, 6.8)
-            it.min_votes, it.max_votes = 40, 2500
+            it.min_votes, it.max_votes = 100, 3000
             it.sort = it.sort or "gems"
             low = re.sub(r"\b(hidden gems?|underrated|under-rated|lesser[- ]known|obscure|under the radar|indie)\b", " ", low)
         if re.search(r"\b(highly rated|top rated|top-rated|best|greatest|acclaimed|critically acclaimed|award[- ]winning|masterpieces?|must[- ]watch|all[- ]time)\b", low):
@@ -361,69 +362,92 @@ class QueryParser:
             low = re.sub(r"\b(short|quick watch|quick one)\b", " ", low)
         return low
 
-    def _people(self, low, orig):
-        """Resolve names (actors/directors) with TMDB person search + fuzzy matching.
-        Works for lowercase input ('vijay sethupathi') and typos ('christopher nolen')."""
+    def _people(self, low, orig, languages=()):
+        """Resolve every actor/director mentioned (lowercase input, typos and mononyms like
+        'jayaram' or 'nagarjuna' are fine). All candidate spans are looked up in parallel, then
+        chosen greedily longest-first so 'kamal haasan jayaram' -> Kamal Haasan + Jayaram."""
         if self.tmdb is None:
             return low, []
-        people = []
+        from concurrent.futures import ThreadPoolExecutor
         role_hint = {}
-        for m in re.finditer(r"\b(?:directed by|director|by|from director|a)\s+([a-z][a-z.'\- ]{2,40}?)(?=\s+(?:film|movie|and|with|in|from)\b|[,.;!?]|\s*$)", low):
+        for m in re.finditer(r"\b(?:directed by|director|by|from director)\s+([a-z][a-z.'\- ]{2,40}?)(?=\s+(?:film|movie|and|with|in|from)\b|[,.;!?]|\s*$)", low):
             role_hint[m.group(1).strip()] = "crew"
         chunks = re.split(r"[,;/&]|\band\b|\bor\b|\bwith\b|\bstarring\b|\bfeaturing\b|\bby\b|\bdirected\b|\bdirector\b|\bactor\b|\bactress\b|\bfrom\b|\bin\b|\bmovies?\b|\bfilms?\b|\bof\b", low)
+        chunk_words = []
         for ch in chunks:
-            words = [w for w in re.findall(r"[a-z][a-z.'\-]*", ch) if w not in STOP]
-            if not words or len(words) > 4:
-                # try sliding windows over long chunks
-                cands = [" ".join(words[i:i + n]) for n in (3, 2) for i in range(max(0, len(words) - n + 1))] if words else []
-            else:
-                cands = [" ".join(words)]
-            for c in cands:
-                if len(c) < 3 or c in GENRE_IDS:
-                    continue
-                p = self._resolve_person(c, role_hint.get(c))
-                if p and p["id"] not in {x["id"] for x in people}:
-                    people.append(p)
-                    low = re.sub(rf"\b{re.escape(c)}\b", " ", low)
-                    break
+            words = [w for w in re.findall(r"[a-z][a-z.'\-]*", ch) if w not in STOP and w not in MOODS and w not in GENRE_IDS]
+            if words:
+                chunk_words.append(words)
+        spans = {" ".join(ws[i:i + n]) for ws in chunk_words for n in (3, 2, 1) for i in range(len(ws) - n + 1)}
+        spans = [x for x in spans if len(x) >= 3]
+        with ThreadPoolExecutor(8) as ex:
+            resolved = dict(zip(spans, ex.map(lambda x: self._resolve_person(x, role_hint.get(x), languages), spans)))
+        people = []
+        for ws in chunk_words:
+            i = 0
+            while i < len(ws):
+                for n in (3, 2, 1):
+                    span = " ".join(ws[i:i + n])
+                    p = resolved.get(span) if len(ws[i:i + n]) == n else None
+                    if p:
+                        if p["id"] not in {x["id"] for x in people}:
+                            people.append(p)
+                        low = re.sub(rf"\b{re.escape(span)}\b", " ", low)
+                        i += n
+                        break
+                else:
+                    i += 1
         return low, people
 
-    def _resolve_person(self, name, role=None):
-        """Typo-tolerant person resolution. Candidates come from TMDB search on the full
-        string and (if the best hit is obscure) on each token, then are scored by strict
-        edit-distance similarity plus a popularity prior, so 'christopher nolen' -> Nolan."""
+    def _resolve_person(self, name, role=None, languages=()):
+        """Typo-tolerant person resolution: strict edit-distance similarity on the full name, or an
+        exact match on one of its tokens for mononyms ('nagarjuna' -> Nagarjuna Akkineni), plus a
+        popularity prior and a bonus when the person is known for films in the requested language."""
         def search(q):
             try:
                 return (self.tmdb.search_person(q) or {}).get("results") or []
             except Exception:  # noqa: BLE001
                 return []
         toks = name.split()
-        if len(toks) == 1 and (len(name) < 4 or name in MOODS):
+        if len(toks) == 1 and len(name) < 4:
             return None
         cands = {r["id"]: r for r in search(name)[:8]}
-        if not cands or max(r.get("popularity") or 0 for r in cands.values()) < 1.5:
+        if len(toks) > 1 and (not cands or max(r.get("popularity") or 0 for r in cands.values()) < 1.5):
             for tok in toks:
                 if len(tok) >= 4:
                     cands.update({r["id"]: r for r in search(tok)[:10]})
         best, bs = None, 0
         for r in cands.values():
+            dept = r.get("known_for_department") or "Acting"
+            if dept not in ("Acting", "Directing", "Writing"):
+                continue
             nm = r["name"].lower()
-            sim = fuzz.ratio(name, nm)
-            if len(toks) > 1:
-                sim = max(sim, fuzz.token_sort_ratio(name, nm))
             pop = r.get("popularity") or 0
-            if sim < (90 if len(toks) == 1 else 82):
-                continue
-            if len(toks) == 1 and pop < 1.0:
-                continue
-            s = sim + min(12, pop * 2)
+            langs = {k.get("original_language") for k in r.get("known_for") or []}
+            in_lang = bool(languages) and bool(langs & set(languages))
+            if len(toks) == 1:
+                if nm == name:
+                    sim = 100
+                elif name in re.split(r"[ .\-]", nm):
+                    sim = 94
+                else:
+                    sim = fuzz.ratio(name, nm)
+                if sim == 100:          # exact full-name match ('jayaram' -> Jayaram)
+                    if pop < 0.3 and not in_lang:
+                        continue
+                elif sim < 90 or not (in_lang or pop >= 1.2):  # token / fuzzy match needs more evidence
+                    continue
+            else:
+                sim = max(fuzz.ratio(name, nm), fuzz.token_sort_ratio(name, nm))
+                # near-unknown people need a (near) exact name, otherwise prefer splitting the span
+                if sim < 82 or (pop < 0.5 and sim < 95 and not in_lang):
+                    continue
+            s = sim + min(12, pop * 2) + (6 if in_lang else 0)
             if s > bs:
                 best, bs = r, s
         if not best:
             return None
         dept = best.get("known_for_department") or "Acting"
-        if dept not in ("Acting", "Directing", "Writing"):
-            return None
         return {"id": best["id"], "name": best["name"], "profile": best.get("profile_path"),
                 "role": role or ("crew" if dept in ("Directing", "Writing") else "cast"), "dept": dept}
 

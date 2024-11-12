@@ -16,8 +16,8 @@ const I = {
   imdb: '<svg class="i" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
   star: '<svg class="i" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>',
 };
-const CH = { ease: "EASE collaborative", svd: "PureSVD / CB2CF", semantic: "Taste embedding", query: "Your words", lexical: "Cast · crew · keywords", tmdb: "TMDB crowd", quality: "Quality prior", explore: "Serendipity" };
-const SHADES = ["var(--text)", "var(--text-2)", "var(--muted)", "var(--faint)", "var(--line-2)", "var(--line-2)", "var(--line)", "var(--line)"];
+const CH = { ease: "EASE collaborative", svd: "PureSVD / CB2CF", semantic: "Taste embedding", query: "Your words", plot: "Synopsis match", lexical: "Cast · crew · keywords", tmdb: "TMDB crowd", quality: "Quality prior", explore: "Serendipity" };
+const SHADES = ["var(--text)", "var(--text-2)", "var(--muted)", "var(--faint)", "var(--line-2)", "var(--line-2)", "var(--line)", "var(--line)", "var(--line)"];
 const mid = +document.body.dataset.mid;
 const money = n => (n ? "$" + n.toLocaleString("en-US") : "–");
 const hm = m => (m ? `${Math.floor(m / 60)}h ${m % 60}m` : "");

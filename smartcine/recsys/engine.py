@@ -18,6 +18,7 @@ Pipeline (per request):
 """
 import logging
 import math
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -30,10 +31,10 @@ from . import algorithms as A
 
 log = logging.getLogger(__name__)
 
-ARMS = ["ease", "svd", "semantic", "query", "lexical", "tmdb", "quality", "explore"]
-PRIOR_WEIGHTS = {"ease": 1.0, "svd": 0.5, "semantic": 0.5, "query": 1.0, "lexical": 0.35,
+ARMS = ["ease", "svd", "semantic", "query", "plot", "lexical", "tmdb", "quality", "explore"]
+PRIOR_WEIGHTS = {"ease": 1.0, "svd": 0.5, "semantic": 0.5, "query": 1.0, "plot": 1.0, "lexical": 0.35,
                  "tmdb": 0.35, "quality": 0.3, "explore": 0.1}
-RELEVANCE = ("ease", "svd", "semantic", "query", "lexical", "tmdb")
+RELEVANCE = ("ease", "svd", "semantic", "query", "plot", "lexical", "tmdb")
 FEEDBACK_W = {"like": 1.0, "list": 0.7, "seen": 0.4, "dislike": -1.0}
 HALF_LIFE_DAYS = 30.0
 # mood / theme words -> richer descriptions for the semantic query channel
@@ -159,8 +160,8 @@ class Engine:
     def discover_params(self, it: Intent, page=1):
         today = time.strftime("%Y-%m-%d")
         p = {"page": page, "sort_by": "popularity.desc", "vote_count.gte": 20}
-        if it.genres:
-            p["with_genres"] = ",".join(str(GENRE_IDS[g.lower()]) for g in it.genres if g.lower() in GENRE_IDS)
+        if it.genres:  # OR: TMDB genre tags are sparse ("family drama" may be tagged Family + Romance)
+            p["with_genres"] = "|".join(str(GENRE_IDS[g.lower()]) for g in it.genres if g.lower() in GENRE_IDS)
         if it.exclude_genres:
             p["without_genres"] = ",".join(str(GENRE_IDS[g.lower()]) for g in it.exclude_genres if g.lower() in GENRE_IDS)
         if it.languages:
@@ -182,7 +183,7 @@ class Engine:
         cast = [str(x["id"]) for x in it.people if x["role"] == "cast"]
         crew = [str(x["id"]) for x in it.people if x["role"] == "crew"]
         if cast:
-            p["with_cast"] = "|".join(cast) if len(cast) > 1 and not crew else ",".join(cast)
+            p["with_cast"] = ",".join(cast)  # AND: every named actor must appear
         if crew:
             p["with_crew"] = "|".join(crew)
         if it.keywords and not (it.people or it.seeds):
@@ -199,9 +200,42 @@ class Engine:
             p["sort_by"] = "vote_average.desc"
         elif it.sort == "gems":
             p["sort_by"] = "vote_average.desc"
-        if it.people:
-            p["vote_count.gte"] = min(p["vote_count.gte"], 5)
+            # concerts, documentaries and TV specials dominate "highest rated with few votes"
+            excl = {"99", "10402", "10770"} - {str(GENRE_IDS[g.lower()]) for g in it.genres if g.lower() in GENRE_IDS}
+            p["without_genres"] = ",".join(filter(None, [p.get("without_genres", "")] + sorted(excl)))
+        if it.people or (it.languages and "en" not in it.languages):
+            p["vote_count.gte"] = 0 if it.people else (25 if it.sort == "gems" else min(p["vote_count.gte"], 3))
         return p
+
+    def filmography(self, it: Intent):
+        """Exact retrieval for named people: pull each person's complete TMDB filmography and
+        intersect them (falls back to the union, ranked by how many of the people appear).
+        Returns ({movie_id: n_people_matched}, records)."""
+        counts, recs, lead = {}, {}, {}
+        jobs = [(p, self.pool.submit(self.tmdb.person_credits, p["id"])) for p in it.people]
+        for p, fut in jobs:
+            try:
+                cr = fut.result(timeout=20) or {}
+            except Exception as e:  # noqa: BLE001
+                log.warning("filmography %s failed: %s", p["name"], e)
+                continue
+            rows = (cr.get("crew") or []) if p["role"] == "crew" else (cr.get("cast") or [])
+            if p["role"] == "crew":
+                rows = [r for r in rows if r.get("job") in ("Director", "Screenplay", "Writer")]
+            seen = set()
+            for r in rows:
+                if r["id"] in seen:
+                    continue
+                seen.add(r["id"])
+                counts[r["id"]] = counts.get(r["id"], 0) + 1
+                # billing prominence: lead roles (order 0, 1, ...) beat cameos
+                order = r.get("order") if p["role"] == "cast" else 0
+                lead[r["id"]] = lead.get(r["id"], 0) + 1 / (1 + (order if order is not None else 10))
+                rec = normalize(r, self.cfg.TMDB_REGION)
+                if rec and rec.get("poster_path"):
+                    recs[r["id"]] = rec
+        it.__dict__["_lead"] = {m: v / len(it.people) for m, v in lead.items()}
+        return counts, recs
 
     def candidates(self, it: Intent, hist, pages=3):
         cands, sources = [], {}
@@ -213,6 +247,17 @@ class Engine:
                     sources[i] = set()
                 sources[i].add(src)
 
+        it.__dict__["_pm"] = {}   # per-request: movie_id -> number of named people in it
+        if it.people:
+            counts, frecs = self.filmography(it)
+            self.catalog.ensure(list(frecs.values()), inline=0)
+            it.__dict__["_pm"] = counts
+            need = len(it.people)
+            ordered = sorted(frecs, key=lambda m: (-counts[m], -(frecs[m].get("popularity") or 0)))
+            full = [frecs[m] for m in ordered if counts[m] >= len(it.people)]
+            self.catalog.ensure(full[:40], inline=40)   # embed now so plot words can be matched
+            add([m for m in ordered if counts[m] >= need] or ordered, "people")
+            add([m for m in ordered if counts[m] < need][:60], "people")
         jobs = []
         if it.has_constraints() or it.seeds:
             if it.has_scope() or (it.has_constraints() and not it.seeds):
@@ -258,7 +303,9 @@ class Engine:
             elif p is not None:  # only cold titles in the history -> bridge-based CF retrieval (cosine)
                 s = (self.cf.Q @ p) / (np.linalg.norm(self.cf.Q, axis=1) + 1e-6)
                 add([int(self.cf.tmdb_ids[j]) for j in np.argsort(-s)[:120]], "svd")
-        # semantic retrieval over the local catalogue
+        # hybrid retrieval over the local catalogue: lexical (TF-IDF on synopses) + dense (bge)
+        if it.text and len(re.findall(r"[a-z]{4,}", it.text.lower())) >= 2:
+            add(self.catalog.plot_search(it.text, k=150, restrict=lambda r: self.passes(r, it, strict=False)), "plot")
         q = self.query_vector(it)
         if q is not None:
             add(self.catalog.semantic_search(q, k=200, restrict=lambda r: self.passes(r, it, strict=False)), "semantic")
@@ -331,7 +378,7 @@ class Engine:
         g = set(r.get("genres") or [])
         if it.exclude_genres and g & set(it.exclude_genres):
             return False
-        if strict and it.genres and not set(it.genres) & g:
+        if strict and it.genres and not it.people and not set(it.genres) & g:
             return False
         if it.min_rating and (r.get("vote_average") or 0) < it.min_rating - (0 if strict else 0.3):
             return False
@@ -339,8 +386,12 @@ class Engine:
             return False
         # default credibility floor: skip near-unknown titles unless the user asked for people,
         # new/upcoming releases or hidden gems (TMDB ratings from <40 votes are noise)
+        regional = bool(it.languages) and "en" not in it.languages
+        floor = it.min_votes or (3 if regional or (it.year_to and it.year_to < 2005) else 40)
         if strict and not (it.people or it.sort in ("upcoming", "recent", "gems") or it.max_votes) \
-                and (r.get("vote_count") or 0) < (it.min_votes or 40):
+                and (r.get("vote_count") or 0) < floor:
+            return False
+        if it.sort == "gems" and (r.get("vote_count") or 0) < (25 if regional else (it.min_votes or 100)):
             return False
         if it.max_runtime and r.get("runtime") and r["runtime"] > it.max_runtime:
             return False
@@ -352,7 +403,9 @@ class Engine:
                 return False
         elif not r.get("release_date") or r["release_date"] > today:
             return False  # unreleased titles only when the user asks for upcoming ones
-        if it.people and strict:
+        if it.sort == "gems" and (r.get("release_date") or "") > time.strftime("%Y-%m-%d", time.localtime(time.time() - 120 * 86400)):
+            return False  # ratings of very fresh releases have not settled yet
+        if it.people and strict and r["id"] not in (getattr(it, "_pm", None) or {}):
             ids = {c["id"] for c in r.get("cast", [])}
             if r.get("detailed") and not any(p["id"] in ids for p in it.people if p["role"] == "cast") \
                     and not any(p["name"] in r.get("directors", []) for p in it.people if p["role"] == "crew"):
@@ -379,7 +432,15 @@ class Engine:
 
         rankings, raw = self.channels(cands, recs, hist, it, sources)
         weights, post = self.thompson_weights(user, sample=sample)
-        if not any(w > 0 for w in hist.values()):
+        plot_words = [w for w in re.findall(r"[a-z]{4,}", (it.text or "").lower())]
+        if len(plot_words) >= 3:
+            # "describe the plot" question: the synopsis match must dominate generic signals
+            weights["query"] = weights.get("query", 1.0) * (1 + len(plot_words) / 4)
+            weights["plot"] = weights.get("plot", 1.0) * (1 + len(plot_words) / 2)
+            for a in ("quality", "tmdb", "semantic", "svd", "ease"):
+                weights[a] = weights.get(a, 0) * 0.35
+            weights["explore"] = 0.0
+        elif not any(w > 0 for w in hist.values()):
             weights["quality"] *= 2.0  # new user: lean on the quality prior until we learn their taste
         if "svd" in rankings and "ease" not in rankings:
             weights["svd"] *= 1.8   # cold seed: the CB2CF bridge is the only collaborative signal
@@ -391,11 +452,31 @@ class Engine:
             for c in fused:
                 if (recs.get(c) or {}).get("lang") == slang:
                     fused[c] *= 1.35
+        pm = getattr(it, "_pm", None) or {}
+        lead = getattr(it, "_lead", None) or {}
+        if it.people:   # films with *all* the named people (in lead roles) float to the top
+            for c in fused:
+                fused[c] *= 1 + 4.0 * pm.get(c, 0) / len(it.people) + 1.5 * lead.get(c, 0)
+        words = [w for w in re.findall(r"[a-z]{4,}", (it.text or "").lower())]
+        text_match = {}
+        if words:       # plot words from the question found in the synopsis / themes / title
+            for c in fused:
+                r = recs.get(c) or self.catalog.recs.get(c) or {}
+                blob = " ".join([r.get("overview") or "", r.get("tagline") or "", r.get("title") or "",
+                                 " ".join(r.get("keywords") or [])]).lower()
+                hit = sum(1 for w in words if re.search(rf"\b{w[:-1] if w.endswith('s') else w}", blob))
+                tm = hit / len(words)
+                text_match[c] = tm
+                fused[c] *= 1 + (3.0 if len(words) >= 3 else 1.5) * tm
+        if it.genres:
+            for c in fused:
+                g = set((recs.get(c) or {}).get("genres") or [])
+                fused[c] *= 1 + 0.5 * len(g & set(it.genres)) / len(it.genres)
         order = sorted(fused, key=fused.get, reverse=True)
         # second pass: details for the fused head, then strict constraint filtering
         need = (page + 1) * k + 40
         head = order[: need + 20]
-        recs.update(self.details_many([c for c in head if not (recs.get(c) or {}).get("detailed")], limit=60))
+        recs.update(self.details_many([c for c in head if not (recs.get(c) or {}).get("detailed")], limit=40))
         strict = [c for c in order if self.passes(recs.get(c), it, strict=True)]
         order = strict if len(strict) >= min(k, len(order)) // 2 else order
         start = page * k
@@ -422,6 +503,10 @@ class Engine:
             tot = sum(share.values()) or 1
             r["channels"] = {a: round(v / tot, 3) for a, v in sorted(share.items(), key=lambda x: -x[1])}
             r["score"] = round(fused[c], 5)
+            if it.people:
+                r["people_match"] = pm.get(c, 0)
+            if c in text_match:
+                r["text_match"] = round(text_match[c], 2)
             if explain:
                 r["reasons"] = self.explain(c, r, hist, it, raw)
             items.append(r)
@@ -473,13 +558,16 @@ class Engine:
         q = self.query_vector(it)
         if q is not None:
             rank("query", E @ q)
+        # --- sparse half of hybrid search: TF-IDF match of the request against synopses
+        if it.text and len(re.findall(r"[a-z]{4,}", it.text.lower())) >= 2:
+            rank("plot", self.catalog.plot_scores(it.text, cands))
         # --- lexical word soup (original SmartCine CountVectorizer/cosine idea, TF-IDF weighted)
         soup = self.profile_soup(hist, it)
         if soup.strip():
             rank("lexical", self.catalog.lexical_scores(soup, cands))
         # --- TMDB crowd signal + discover order (encodes the user's explicit constraints)
-        tm = np.array([2.0 if "tmdb" in sources.get(c, ()) else (1.0 if sources.get(c, set()) & {"discover", "trending", "popular"} else 0.0) for c in cands])
-        disc_order = {c: i for i, c in enumerate([c for c in cands if sources.get(c, set()) & {"discover", "trending", "popular", "top", "tmdb"}])}
+        tm = np.array([2.0 if sources.get(c, set()) & {"tmdb", "people"} else (1.0 if sources.get(c, set()) & {"discover", "trending", "popular"} else 0.0) for c in cands])
+        disc_order = {c: i for i, c in enumerate([c for c in cands if sources.get(c, set()) & {"discover", "trending", "popular", "top", "tmdb", "people"}])}
         tm = tm + np.array([1.0 / (1 + disc_order.get(c, 1e6) / 20) for c in cands])
         rank("tmdb", tm)
         # Priors (quality, serendipity) only re-order *within* the relevant set, so a trending but
@@ -500,7 +588,9 @@ class Engine:
             qual = np.log1p(pop) + 0.2 * wr
         if it.sort == "upcoming":
             qual = np.log1p(pop)
-        rank("quality", qual, mask=relmask)
+        if it.sort == "gems":   # great rating, low buzz: penalise popularity instead of rewarding it
+            qual = wr - 0.6 * np.log1p(pop)
+        rank("quality", qual, mask=relmask if it.sort != "gems" else None)
         # --- exploration / serendipity: decent quality, long-tail, random order
         rnd = np.random.default_rng(int(time.time() // 600))
         tail = (wr >= 6.3) & (vc < np.percentile(vc, 60) + 1)

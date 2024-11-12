@@ -134,11 +134,30 @@ def chat():
     else:
         shown = []
     parse_ms = int((time.time() - t0) * 1000)
-    res = sc()["engine"].recommend(user, it, k=it.count if it.count != 20 else 12, exclude=shown,
-                                   diversity=diversity, rerank=rerank)
-    items = [card(r) for r in res["items"]]
+    k = it.count if it.count != 20 else 12
+    res = sc()["engine"].recommend(user, it, k=k, exclude=shown, diversity=diversity, rerank=rerank)
     summary = describe(it)
-    return jsonify(answer=_compose(it, items, summary, user), items=items, understood=_chips(it),
+    relaxed = []
+    if not res["items"] and it.kind != "more":
+        # relaxation ladder: drop the softest constraint first, keep people / language / seeds
+        for label, fields in (("genre", {"genres": [], "keywords": []}),
+                              ("rating", {"min_rating": None, "min_votes": None, "max_votes": None}),
+                              ("runtime", {"max_runtime": None, "min_runtime": None}),
+                              ("year range", {"year_from": None, "year_to": None}),
+                              ("excluded genres", {"exclude_genres": []})):
+            if not any(getattr(it, f) for f in fields):
+                continue
+            it = Intent(**{**it.to_dict(), **fields})
+            relaxed.append(label)
+            res = sc()["engine"].recommend(user, it, k=k, exclude=shown, diversity=diversity, rerank=rerank)
+            if res["items"]:
+                break
+    items = [card(r) | {"people_match": r.get("people_match"), "text_match": r.get("text_match")} for r in res["items"]]
+    answer = _compose(it, items, describe(it), user)
+    if relaxed and items:
+        answer = (f"Nothing matched **{summary}** exactly, so I relaxed the {' and '.join(relaxed)} "
+                  f"filter.\n\n") + answer
+    return jsonify(answer=answer, items=items, understood=_chips(it),
                    related=_related(it, items), summary=summary,
                    state={"intent": it.to_dict(), "shown": shown + [x["id"] for x in items]},
                    debug=res["debug"] | {"parse_ms": parse_ms})
@@ -151,6 +170,37 @@ def _compose(it, items, summary, user):
                 "rating or one of the genres.")
     if it.kind == "more":
         return f"Here are more **{summary}**."
+    top = items[0]
+    yr = f" ({top['year']})" if top.get("year") else ""
+    names = [p["name"] for p in it.people]
+    if names and top.get("people_match") == len(names) and (len(names) >= 2 or it.text):
+        # known-item style question ("the Malayalam movie with Kamal Haasan and Jayaram...")
+        both = " and ".join(names)
+        out = f"The best match is **{top['title']}{yr}**: it features {both}"
+        if top.get("directors"):
+            out += f", directed by {top['directors'][0]}"
+        out += "."
+        if top.get("overview"):
+            out += f" {top['overview'].split('. ')[0].rstrip('.')[:260]}."
+        others = [m["title"] + (f" ({m['year']})" if m.get("year") else "") for m in items[1:6]
+                  if m.get("people_match") == len(names)]
+        if others:
+            out += f"\n\nOther films with {both} together: {', '.join(others)}."
+        rest = [m["title"] for m in items[1:] if m.get("people_match") != len(names)][:3]
+        if rest:
+            out += f"\n\nRelated: {', '.join(rest)}."
+        return out
+    import re as _re
+    if len(_re.findall(r"[a-z]{4,}", (it.text or "").lower())) >= 3 and (top.get("text_match") or 0) >= 0.4:
+        # plot-description question: answer with the identified title
+        out = f"This sounds like **{top['title']}{yr}**"
+        out += f", directed by {top['directors'][0]}." if top.get("directors") else "."
+        if top.get("overview"):
+            out += f" {top['overview'][:320].rsplit(' ', 1)[0] if len(top['overview']) > 320 else top['overview']}"
+        alts = [m["title"] + (f" ({m['year']})" if m.get("year") else "") for m in items[1:4]]
+        if alts:
+            out += f"\n\nIf that's not it, it might be: {', '.join(alts)}."
+        return out
     personal = bool(sc()["engine"].user_history(user))
     lead = f"Here are **{len(items)} {summary}**, ranked by SmartCine's hybrid recommender" + \
         (" and tuned to your taste." if personal else ".")
@@ -197,7 +247,9 @@ def _looks_like_refinement(msg, it):
 def _chips(it):
     c = [LANGUAGES.get(l, l) for l in it.languages] + list(it.genres)
     c += ["No " + g for g in it.exclude_genres] + [p["name"] for p in it.people]
-    c += ["Like " + s["title"] for s in it.seeds] + ["#" + k["name"] for k in it.keywords]
+    c += ["Like " + s["title"] for s in it.seeds]
+    if it.text:
+        c.append(f"“{it.text}”")
     if it.year_from or it.year_to:
         c.append(f"{it.year_from or '…'}–{it.year_to or 'now'}")
     if it.min_rating:

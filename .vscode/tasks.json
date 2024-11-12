@@ -5,13 +5,21 @@
       "label": "SmartCine: setup (create .venv + install)",
       "type": "shell",
       "command": "python3 -m venv .venv && .venv/bin/pip install --upgrade pip && .venv/bin/pip install -r requirements.txt",
-      "windows": { "command": "py -3 -m venv .venv; .venv\\Scripts\\pip install -r requirements.txt" },
+      "windows": {
+        "command": "py -3 -m venv .venv; .venv\\Scripts\\pip install -r requirements.txt"
+      },
       "problemMatcher": []
     },
     {
       "label": "SmartCine: sync catalogue from TMDB",
       "type": "shell",
       "command": ".venv/bin/flask --app app sync",
+      "problemMatcher": []
+    },
+    {
+      "label": "SmartCine: deep sync (all Indian-language + English films, run once)",
+      "type": "shell",
+      "command": ".venv/bin/flask --app app sync --deep",
       "problemMatcher": []
     }
   ]

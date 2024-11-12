@@ -150,7 +150,13 @@ async function showMyList() {
 
 // ---------------------------------------------------------------- events
 function wireComposer(form, input, btn) {
-  const fit = () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 200) + "px"; btn.disabled = !input.value.trim(); };
+  const fit = () => {
+    input.style.height = "auto";
+    const h = input.scrollHeight;
+    input.style.height = Math.min(h, 200) + "px";
+    input.style.overflowY = h > 200 ? "auto" : "hidden";   // scrollbar only when really needed
+    btn.disabled = !input.value.trim();
+  };
   input.addEventListener("input", fit);
   input.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
   form.addEventListener("submit", e => { e.preventDefault(); const v = input.value; input.value = ""; fit(); ask(v); });

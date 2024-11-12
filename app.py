@@ -1,9 +1,12 @@
 """SmartCine v2 entry point.
 
     python app.py            # http://127.0.0.1:5000
-    flask --app app sync     # pull a fuller catalogue from TMDB into the local backend
+    flask --app app sync           # pull this week's lists from TMDB into the local backend
+    flask --app app sync --deep    # full historical catalogue (all Indian languages since 1950 + English)
 """
 import os
+
+import click
 
 from smartcine import create_app
 
@@ -11,11 +14,17 @@ app = create_app()
 
 
 @app.cli.command("sync")
-def sync_cmd():
-    """Pull trending / new / regional lists from TMDB into the local SQLite backend."""
-    from smartcine.sync import sync_lists
-    n = sync_lists(app.extensions["smartcine"]["engine"], light=False)
-    print(f"synced {n} movies")
+@click.option("--deep", is_flag=True, help="Full historical catalogue: all Indian-language films since 1950 + well-known English films.")
+@click.option("--since", default=1950, show_default=True, help="First release year for --deep.")
+def sync_cmd(deep, since):
+    """Pull movies from TMDB into the local SQLite backend (and embed them for semantic search)."""
+    from smartcine.sync import sync_deep, sync_lists
+    engine = app.extensions["smartcine"]["engine"]
+    n = sync_lists(engine, light=False)
+    print(f"synced {n} current movies")
+    if deep:
+        sync_deep(engine, since=since)
+    engine.catalog.wait()
 
 
 if __name__ == "__main__":

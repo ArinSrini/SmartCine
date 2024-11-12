@@ -105,6 +105,10 @@ class TMDB:
     def search_person(self, q, ttl=86400):
         return self.get("/search/person", ttl=ttl, query=q, include_adult="false")
 
+    def person_credits(self, pid, ttl=7 * 86400):
+        """Complete filmography (all languages, all years) for one person."""
+        return self.get(f"/person/{pid}/movie_credits", ttl=ttl)
+
     def search_keyword(self, q, ttl=7 * 86400):
         return self.get("/search/keyword", ttl=ttl, query=q)
 

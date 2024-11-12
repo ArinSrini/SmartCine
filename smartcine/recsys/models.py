@@ -80,6 +80,8 @@ class CatalogIndex:
         self.emb_detailed = set()
         self._queue, self._worker = {}, None
         self._tfidf = None
+        self._tfidf_built = None
+        self._plot, self._plot_built = None, None
         self._tfidf_ids = None
         self._dirty_tfidf = True
         self.load()
@@ -132,9 +134,23 @@ class CatalogIndex:
         with self.lock:
             for r in recs:
                 self._queue[r["id"]] = r
-            if self._worker is None or not self._worker.is_alive():
+            if self._queue and (self._worker is None or not self._worker.is_alive()):
                 self._worker = threading.Thread(target=self._drain, daemon=True)
                 self._worker.start()
+
+    def wait(self):
+        """Block until the background embedding queue is empty (used by the CLI sync)."""
+        while True:
+            with self.lock:
+                w = self._worker
+                pending = len(self._queue)
+            if w is None or not w.is_alive():
+                if pending:
+                    self._enqueue([])
+                    continue
+                return
+            w.join(timeout=5)
+            log.info("embedding queue: %d movies left", pending)
 
     def _drain(self):
         while True:
@@ -183,16 +199,63 @@ class CatalogIndex:
         with self.lock:
             return content_features(self.vecs(mids), [self.recs.get(m, {}) for m in mids])
 
+    def _stale(self, built):
+        """Rebuild an index only when it is missing, >10 min old, or the catalogue grew >5%."""
+        if built is None:
+            return True
+        n_then, t_then = built
+        n_now = len(self.recs)
+        return n_now - n_then > max(300, 0.05 * n_then) or (n_now != n_then and time.time() - t_then > 600)
+
+    def plot_index(self):
+        """TF-IDF over synopsis + tagline + themes + title: the lexical half of hybrid retrieval,
+        catching rare exact words ("mimicry", "slippers") that dense embeddings blur."""
+        with self.lock:
+            if self._plot is None or self._stale(self._plot_built):
+                ids = list(self.recs)
+                docs = [" ".join([self.recs[m].get("title") or "", self.recs[m].get("overview") or "",
+                                  self.recs[m].get("tagline") or "", " ".join(self.recs[m].get("keywords") or [])])
+                        for m in ids]
+                vec = TfidfVectorizer(stop_words="english", sublinear_tf=True, min_df=1, ngram_range=(1, 2),
+                                      max_features=400_000)
+                self._plot = (vec, vec.fit_transform(docs), ids)
+                self._plot_built = (len(ids), time.time())
+            return self._plot
+
+    def plot_search(self, text, k=150, restrict=None):
+        vec, M, ids = self.plot_index()
+        q = vec.transform([text])
+        if q.nnz == 0:
+            return []
+        s = np.asarray((M @ q.T).todense()).ravel()
+        order = np.argsort(-s)[: k * 4]
+        out = [ids[i] for i in order if s[i] > 0]
+        if restrict:
+            out = [m for m in out if restrict(self.recs.get(m) or {})]
+        return out[:k]
+
+    def plot_scores(self, text, mids):
+        vec, M, ids = self.plot_index()
+        q = vec.transform([text])
+        if q.nnz == 0:
+            return np.zeros(len(mids))
+        pos = {m: i for i, m in enumerate(ids)} if getattr(self, "_plot_pos_n", None) != len(ids) else self._plot_pos
+        self._plot_pos, self._plot_pos_n = pos, len(ids)
+        rows = [pos.get(m, -1) for m in mids]
+        s = np.asarray((M[[r if r >= 0 else 0 for r in rows]] @ q.T).todense()).ravel()
+        s[[n for n, r in enumerate(rows) if r < 0]] = 0
+        return s
+
     def tfidf(self):
         with self.lock:
-            if self._dirty_tfidf or self._tfidf is None:
+            if self._tfidf is None or self._stale(self._tfidf_built):
                 t0 = time.time()
                 ids = list(self.recs)
                 soups = [lexical_soup(self.recs[m]) or "_" for m in ids]
                 vec = TfidfVectorizer(token_pattern=r"\S+", sublinear_tf=True, min_df=1)
                 M = vec.fit_transform(soups)
                 self._tfidf = (vec, M, {m: n for n, m in enumerate(ids)})
-                self._dirty_tfidf = False
+                self._tfidf_built = (len(ids), time.time())
                 log.info("tf-idf rebuilt over %d movies in %.2fs", len(ids), time.time() - t0)
             return self._tfidf
 

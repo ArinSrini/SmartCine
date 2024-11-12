@@ -78,7 +78,7 @@
   </main>
   <script type="module">
     const $ = s => document.querySelector(s);
-    const NAMES = { ease: "EASE collaborative", svd: "PureSVD / CB2CF", semantic: "Taste embedding", query: "Your words", lexical: "Cast·crew·keywords (TF-IDF)", tmdb: "TMDB crowd", quality: "Quality prior", explore: "Serendipity" };
+    const NAMES = { ease: "EASE collaborative", svd: "PureSVD / CB2CF", semantic: "Taste embedding", query: "Your words", plot: "Synopsis match (TF-IDF)", lexical: "Cast·crew·keywords (TF-IDF)", tmdb: "TMDB crowd", quality: "Quality prior", explore: "Serendipity" };
     const LOWER = new Set(["ils@10", "gini@10"]);
     const d = await (await fetch("/api/lab")).json();
     $("#kv").innerHTML = [

@@ -41,6 +41,48 @@ def sync_lists(engine, light=False):
     return len(uniq)
 
 
+def sync_deep(engine, langs=("ta", "te", "ml", "hi", "kn", "bn", "mr"), since=1950, english_min_votes=150,
+              max_pages=15, progress=print):
+    """Full historical catalogue: every TMDB movie in the given (Indian) languages, year by year,
+    plus English films with at least `english_min_votes` votes. Embeds everything so plot-style
+    questions ("the one where a mimicry artist helps...") can be matched against synopses.
+    Typically 40-70k movies; takes ~10-20 min on a laptop the first time, then it is incremental."""
+    api, reg = engine.tmdb, engine.cfg.TMDB_REGION
+    this_year = time.localtime().tm_year
+    total = 0
+
+    def year_pages(params):
+        out = []
+        first = _safe(lambda: api.discover(ttl=30 * 86400, **params, page=1)) or {}
+        out.append(first)
+        pages = min(first.get("total_pages") or 1, max_pages)
+        out += list(engine.pool.map(lambda pg: _safe(lambda: api.discover(ttl=30 * 86400, **params, page=pg)) or {},
+                                    range(2, pages + 1)))
+        return out
+
+    targets = [(l, {"with_original_language": l, "sort_by": "popularity.desc"}) for l in langs]
+    targets.append(("en", {"with_original_language": "en", "sort_by": "vote_count.desc",
+                           "vote_count.gte": english_min_votes}))
+    for lang, base in targets:
+        n_lang = 0
+        for y in range(since, this_year + 1):
+            params = {**base, "primary_release_year": y}
+            recs = []
+            for res in year_pages(params):
+                for r in res.get("results") or []:
+                    rec = normalize(r, reg)
+                    if rec and rec.get("poster_path"):
+                        recs.append(rec)
+            engine.catalog.ensure(recs, inline=0)
+            n_lang += len(recs)
+        total += n_lang
+        progress(f"  {lang}: {n_lang:,} movies")
+    progress("embedding synopses for semantic search (runs once)...")
+    engine.catalog.wait()
+    progress(f"deep sync done: {total:,} movies, catalogue size {engine.catalog.size():,}")
+    return total
+
+
 def _safe(fn):
     try:
         return fn()
@@ -52,4 +94,8 @@ def _safe(fn):
 if __name__ == "__main__":
     from . import create_app
     a = create_app(warm=False)
-    sync_lists(a.extensions["smartcine"]["engine"], light=False)
+    import sys
+    e = a.extensions["smartcine"]["engine"]
+    sync_lists(e, light=False)
+    if "--deep" in sys.argv:
+        sync_deep(e)
