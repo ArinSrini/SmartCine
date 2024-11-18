@@ -221,8 +221,63 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .video-modal .x { position: absolute; top: -44px; right: 0; color: #fff; font-size: 14px; display: flex; gap: 6px; align-items: center; }
 .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 60; background: var(--text); color: var(--invert); padding: 9px 16px; border-radius: 999px; font-size: 14px; animation: up .25s var(--ease); }
 
+/* ---------------- about / info ---------------- */
+.info-btn { position: fixed; top: 14px; right: 18px; z-index: 26; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center;
+  color: var(--muted); background: color-mix(in srgb, var(--bg) 85%, transparent); border: 1px solid var(--line); backdrop-filter: blur(8px); transition: all .15s; }
+.info-btn:hover { color: var(--text); border-color: var(--line-2); }
+.about { width: min(640px, calc(100vw - 32px)); max-height: min(86vh, 900px); padding: 0; border: 1px solid var(--line); border-radius: 20px;
+  background: var(--card); color: var(--text); box-shadow: 0 30px 80px rgba(0,0,0,.25); overflow-y: auto; scrollbar-width: thin; }
+.about[open] { animation: aboutIn .32s var(--ease); }
+.about::backdrop { background: rgba(10,10,10,.42); backdrop-filter: blur(4px); animation: fade .25s; }
+@keyframes aboutIn { from { opacity: 0; transform: translateY(14px) scale(.98); } }
+.about-x { position: sticky; top: 14px; float: right; margin: 14px 14px 0 0; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+  color: var(--muted); background: var(--side); border: 1px solid var(--line); z-index: 2; }
+.about-x:hover { color: var(--text); }
+.about-hero { padding: 34px 36px 22px; border-bottom: 1px solid var(--line);
+  background: radial-gradient(120% 120% at 0% 0%, var(--side) 0%, transparent 60%); }
+.about-mark { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; background: var(--bg); border: 1px solid var(--line); margin-bottom: 18px; }
+.about-mark img { width: 28px; height: 28px; }
+.about-kicker { margin: 0 0 6px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); font-weight: 600; }
+.about-hero h2 { margin: 0; font-size: 30px; font-weight: 600; letter-spacing: -.03em; }
+.wave { display: inline-block; transform-origin: 70% 70%; animation: wave 2.2s ease-in-out 1s 2; }
+@keyframes wave { 0%,60%,100% { transform: rotate(0); } 10%,30% { transform: rotate(14deg); } 20% { transform: rotate(-8deg); } 40% { transform: rotate(-4deg); } 50% { transform: rotate(10deg); } }
+.about-lead { margin: 10px 0 0; font-size: 16.5px; line-height: 1.6; color: var(--text-2); max-width: 520px; }
+.about-sec { padding: 22px 36px; border-bottom: 1px solid var(--line); }
+.about-sec h3 { margin: 0 0 10px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.about-sec p { margin: 0; color: var(--text-2); line-height: 1.65; }
+.about-note { font-size: 14px; margin-bottom: 12px !important; }
+.about-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; counter-reset: s; }
+.about-steps li { display: grid; grid-template-columns: 28px 1fr; column-gap: 12px; counter-increment: s; }
+.about-steps li::before { content: counter(s); grid-row: span 2; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 12.5px; font-weight: 600; background: var(--text); color: var(--invert); }
+.about-steps b { font-weight: 600; } .about-steps span { color: var(--muted); font-size: 14.5px; line-height: 1.5; }
+.about-try { display: flex; flex-wrap: wrap; gap: 8px; }
+.about-try button { padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); font-size: 13.5px; color: var(--text-2); text-align: left; transition: all .15s; }
+.about-try button:hover { border-color: var(--faint); color: var(--text); }
+.about-try button::after { content: " ↗"; color: var(--faint); }
+.about-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.about-modes div { padding: 14px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); display: grid; gap: 4px; align-content: start; }
+.about-modes b { font-weight: 600; font-size: 14.5px; }
+.about-modes small { font-size: 11px; font-weight: 600; color: var(--faint); border: 1px solid var(--line-2); border-radius: 5px; padding: 0 5px; margin-left: 4px; vertical-align: 1px; }
+.about-modes span { font-size: 13.5px; color: var(--muted); line-height: 1.5; }
+.about-slider { margin-top: 16px; padding: 16px; border-radius: 12px; border: 1px dashed var(--line-2); }
+.about-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--line-2), var(--text)); position: relative; }
+.about-track span { position: absolute; left: 70%; top: 50%; width: 16px; height: 16px; border-radius: 50%; background: var(--card); border: 2px solid var(--text);
+  transform: translate(-50%, -50%); animation: slideKnob 4s ease-in-out infinite; }
+@keyframes slideKnob { 0%,100% { left: 70%; } 50% { left: 25%; } }
+.about-ends { display: flex; justify-content: space-between; margin: 8px 0 10px; font-size: 12.5px; }
+.about-ends b { font-weight: 600; color: var(--text-2); }
+.about-slider p { font-size: 14px; }
+.about-feats { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.about-feats li { font-size: 14.5px; color: var(--muted); line-height: 1.5; }
+.about-feats b { color: var(--text); font-weight: 600; margin-right: 6px; }
+.about-feats kbd { font: 500 11.5px var(--sans); border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; color: var(--text-2); background: var(--bg); }
+.about-foot { padding: 18px 36px 22px; display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; color: var(--faint); }
+
 @media (max-width: 900px) {
   .shell { grid-template-columns: 1fr; }
+  .about-hero, .about-sec, .about-foot { padding-left: 22px; padding-right: 22px; }
+  .about-modes { grid-template-columns: 1fr; }
   .side { position: fixed; inset: 0 auto 0 0; width: 260px; z-index: 30; transform: translateX(-100%); transition: transform .25s var(--ease); }
   .side.open { transform: none; box-shadow: var(--shadow); }
   .round.menu-btn { display: grid; position: fixed; top: 12px; left: 12px; z-index: 25; }

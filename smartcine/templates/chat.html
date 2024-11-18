@@ -28,6 +28,9 @@
 
   <main class="main" id="main">
     <button class="round menu-btn" id="menuBtn" aria-label="Menu"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <button class="info-btn" id="infoBtn" aria-label="About SmartCine" title="About SmartCine">
+      <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.4"/></svg>
+    </button>
 
     <section class="home" id="home">
       <h1>What do you want to watch?</h1>
@@ -55,6 +58,81 @@
     </div>
   </main>
 </div>
+<dialog class="about" id="about" aria-labelledby="aboutTitle">
+  <button class="about-x" id="aboutClose" aria-label="Close">
+    <svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+  </button>
+  <header class="about-hero">
+    <div class="about-mark"><img src="{{ url_for('static', filename='img/logo.svg') }}" alt=""></div>
+    <p class="about-kicker">About SmartCine</p>
+    <h2 id="aboutTitle">Hi, I'm Arindham <span class="wave">👋</span></h2>
+    <p class="about-lead">SmartCine is my love letter to cinema: a little project built for the film buff in me,
+      and hopefully in you too.</p>
+  </header>
+
+  <section class="about-sec">
+    <h3>What it is</h3>
+    <p>A movie assistant you can simply talk to. Describe what you're in the mood for, a half-remembered plot,
+      or the actors you love, in any mix of words. SmartCine pulls live data on films from
+      every Indian language and world cinema, then ranks them with a research-grade hybrid recommender,
+      the next step from my ICSCSS 2025 paper on movie filtering techniques.</p>
+  </section>
+
+  <section class="about-sec">
+    <h3>How to use it</h3>
+    <ol class="about-steps">
+      <li><b>Ask</b><span>Type naturally: languages, genres, moods, actors, directors, eras, ratings, runtime, or "like &lt;movie&gt;".</span></li>
+      <li><b>Refine</b><span>Follow up with <i>only Tamil ones</i>, <i>newer</i>, <i>no horror</i> or <i>show more</i>. It remembers the thread.</span></li>
+      <li><b>Explore</b><span>Open any pick for its plot, cast, trailers, budget, and where to stream, rent or buy in India.</span></li>
+      <li><b>Teach it</b><span>Use 👍, 👎 and + on a movie page. Your taste is learned instantly, with no ratings to fill in.</span></li>
+    </ol>
+  </section>
+
+  <section class="about-sec">
+    <h3>Try asking</h3>
+    <div class="about-try">
+      <button>Tamil thrillers with Vijay Sethupathi</button>
+      <button>Something like Interstellar but under 2 hours</button>
+      <button>90s Telugu Nagarjuna Tabu family drama</button>
+      <button>Malayalam film about a photo studio owner who vows not to wear slippers</button>
+      <button>Hidden gem Korean movies</button>
+    </div>
+  </section>
+
+  <section class="about-sec">
+    <h3>Ranking modes</h3>
+    <p class="about-note">The menu in the ask box decides how the final list is arranged.</p>
+    <div class="about-modes">
+      <div><b>Diverse <small>DPP</small></b><span>Picks a set that is relevant <em>and</em> varied, so you never get five near-identical films. The default.</span></div>
+      <div><b>Balanced <small>MMR</small></b><span>Adds films one at a time, each the best match that isn't too similar to what's already listed.</span></div>
+      <div><b>Calibrated</b><span>Keeps the genre mix close to your taste: love thrillers and comedies 60/40? The list follows suit.</span></div>
+      <div><b>Most relevant</b><span>Pure best-match order, no reshuffling.</span></div>
+    </div>
+    <div class="about-slider">
+      <div class="about-track"><span></span></div>
+      <div class="about-ends"><b>Discovery</b><b>Relevance</b></div>
+      <p>The slider sets how far it goes. Slide towards <b>Discovery</b> for surprising, lesser-known picks, or towards
+        <b>Relevance</b> for the safest matches.</p>
+    </div>
+  </section>
+
+  <section class="about-sec">
+    <h3>Good to know</h3>
+    <ul class="about-feats">
+      <li><b>Threads</b> Every search is saved in the sidebar under Recent.</li>
+      <li><b>My List</b> Movies you save or like, in one place.</li>
+      <li><b>Why this?</b> Every movie page explains why it was recommended.</li>
+      <li><b>Research Lab</b> The models, the evaluation and your learned preferences.</li>
+      <li><b>Reset my taste</b> Start your profile from scratch at any time.</li>
+      <li><b>Shortcuts</b> <kbd>⌘K</kbd> new thread · <kbd>Enter</kbd> send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line · <kbd>Esc</kbd> close</li>
+    </ul>
+  </section>
+
+  <footer class="about-foot">
+    <span>Made with ♥ by Arindham Srinivasan · VIT Chennai</span>
+    <span>Movie data &amp; images: TMDB · Collaborative models: MovieLens-25M</span>
+  </footer>
+</dialog>
 <script src="{{ url_for('static', filename='js/chat.js') }}" type="module"></script>
 </body>
 </html>

@@ -186,6 +186,13 @@ document.addEventListener("click", e => {
   if (t.closest("#menuBtn")) { $("#side").classList.toggle("open"); return; }
   if (!t.closest("#side")) $("#side").classList.remove("open");
 });
+// ---------------------------------------------------------------- about popup
+const about = $("#about");
+$("#infoBtn").onclick = () => about.showModal();
+$("#aboutClose").onclick = () => about.close();
+about.addEventListener("click", e => { if (e.target === about) about.close(); });   // click on backdrop
+about.querySelectorAll(".about-try button").forEach(b => b.addEventListener("click", () => { about.close(); ask(b.textContent); }));
+
 $("#resetBtn").onclick = async () => {
   if (!confirm("Reset your taste profile (likes, list and learned weights)?")) return;
   await api("/api/reset", { method: "POST", body: "{}" });
