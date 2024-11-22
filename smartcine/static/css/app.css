@@ -1,4 +1,5 @@
-/* SmartCine: minimalist, neutral, chat-first. Light by default, dark via prefers-color-scheme. */
+/* SmartCine: minimalist, neutral, chat-first. Follows the system theme until the user picks one
+   with the toggle (stored as <html data-theme="light|dark">). */
 :root {
   --bg: #fbfbf9;
   --side: #f3f3ef;
@@ -17,8 +18,13 @@
   --ease: cubic-bezier(.2, .8, .2, 1);
   color-scheme: light;
 }
+:root[data-theme="dark"] {
+    --bg: #191a1a; --side: #1f2020; --card: #232424; --hover: #2a2b2b; --line: #2e3030; --line-2: #3a3c3c;
+    --text: #ececE8; --text-2: #cfcfca; --muted: #9a9a94; --faint: #6d6d68; --invert: #191a1a;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 30px rgba(0,0,0,.35); color-scheme: dark;
+}
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #191a1a; --side: #1f2020; --card: #232424; --hover: #2a2b2b; --line: #2e3030; --line-2: #3a3c3c;
     --text: #ececE8; --text-2: #cfcfca; --muted: #9a9a94; --faint: #6d6d68; --invert: #191a1a;
     --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 30px rgba(0,0,0,.35); color-scheme: dark;
@@ -47,7 +53,7 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .shell { display: grid; grid-template-columns: 232px 1fr; height: 100vh; }
 .side { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 14px 12px; gap: 6px; min-height: 0; }
 .brand { display: flex; align-items: center; gap: 9px; padding: 6px 8px 14px; font-weight: 600; font-size: 17px; letter-spacing: -.01em; }
-.brand img { width: 24px; height: 24px; }
+.brand svg.logo { width: 24px; height: 24px; }
 .new-thread { display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; border: 1px solid var(--line-2);
   border-radius: 999px; background: var(--card); font-size: 14px; color: var(--text-2); transition: border-color .15s; }
 .new-thread:hover { border-color: var(--faint); }
@@ -221,10 +227,21 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .video-modal .x { position: absolute; top: -44px; right: 0; color: #fff; font-size: 14px; display: flex; gap: 6px; align-items: center; }
 .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 60; background: var(--text); color: var(--invert); padding: 9px 16px; border-radius: 999px; font-size: 14px; animation: up .25s var(--ease); }
 
-/* ---------------- about / info ---------------- */
-.info-btn { position: fixed; top: 14px; right: 18px; z-index: 26; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center;
-  color: var(--muted); background: color-mix(in srgb, var(--bg) 85%, transparent); border: 1px solid var(--line); backdrop-filter: blur(8px); transition: all .15s; }
-.info-btn:hover { color: var(--text); border-color: var(--line-2); }
+/* ---------------- top-right actions: theme + about ---------------- */
+.top-actions { position: fixed; top: 14px; right: 18px; z-index: 26; display: flex; gap: 8px; }
+.top-btn { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; color: var(--muted);
+  background: color-mix(in srgb, var(--bg) 85%, transparent); border: 1px solid var(--line); backdrop-filter: blur(8px); transition: color .15s, border-color .15s, transform .3s var(--ease); }
+.top-btn:hover { color: var(--text); border-color: var(--line-2); }
+.top-btn:active { transform: scale(.92); }
+.top-btn .moon { display: none; }
+:root[data-theme="dark"] .top-btn .sun { display: none; }
+:root[data-theme="dark"] .top-btn .moon { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .top-btn .sun { display: none; }
+  :root:not([data-theme="light"]) .top-btn .moon { display: block; }
+}
+html.theme-anim, html.theme-anim * { transition: background-color .25s ease, border-color .25s ease, color .25s ease !important; }
+svg.logo { width: 24px; height: 24px; flex: none; }
 .about { width: min(640px, calc(100vw - 32px)); max-height: min(86vh, 900px); padding: 0; border: 1px solid var(--line); border-radius: 20px;
   background: var(--card); color: var(--text); box-shadow: 0 30px 80px rgba(0,0,0,.25); overflow-y: auto; scrollbar-width: thin; }
 .about[open] { animation: aboutIn .32s var(--ease); }
@@ -236,7 +253,7 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .about-hero { padding: 34px 36px 22px; border-bottom: 1px solid var(--line);
   background: radial-gradient(120% 120% at 0% 0%, var(--side) 0%, transparent 60%); }
 .about-mark { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; background: var(--bg); border: 1px solid var(--line); margin-bottom: 18px; }
-.about-mark img { width: 28px; height: 28px; }
+.about-mark svg.logo { width: 28px; height: 28px; }
 .about-kicker { margin: 0 0 6px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); font-weight: 600; }
 .about-hero h2 { margin: 0; font-size: 30px; font-weight: 600; letter-spacing: -.03em; }
 .wave { display: inline-block; transform-origin: 70% 70%; animation: wave 2.2s ease-in-out 1s 2; }
