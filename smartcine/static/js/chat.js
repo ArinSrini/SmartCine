@@ -1,5 +1,5 @@
 // SmartCine chat (Perplexity-style threads). Vanilla ES module, no build step.
-import { initTheme } from "./theme.js";
+import { initTheme, localizeShortcuts } from "./theme.js";
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s = "") => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const md = s => esc(s).split(/\n{2,}/).map(p => `<p>${p.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\*(.+?)\*/g, "<i>$1</i>")}</p>`).join("");
@@ -188,6 +188,7 @@ document.addEventListener("click", e => {
   if (!t.closest("#side")) $("#side").classList.remove("open");
 });
 initTheme(document.querySelector("#themeBtn"));
+localizeShortcuts();
 
 // ---------------------------------------------------------------- about popup
 const about = $("#about");

@@ -22,3 +22,14 @@ export function initTheme(button) {
   button.addEventListener("click", () => { setTheme(currentTheme() === "dark" ? "light" : "dark"); label(); });
   media.addEventListener("change", label);
 }
+
+// Keyboard hints that match the device: ⌘K / Return on Apple, Ctrl K / Enter elsewhere,
+// and no shortcut hints at all on touch-only devices (phones, tablets without a keyboard).
+export const isApple = /mac|iphone|ipad|ipod/i.test(
+  (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent);
+
+export function localizeShortcuts(scope = document) {
+  scope.querySelectorAll("[data-mod]").forEach(k => (k.textContent = isApple ? `⌘${k.dataset.mod}` : `Ctrl ${k.dataset.mod}`));
+  scope.querySelectorAll('[data-key="enter"]').forEach(k => (k.textContent = isApple ? "Return" : "Enter"));
+  if (matchMedia("(hover: none) and (pointer: coarse)").matches) root.classList.add("touch");
+}

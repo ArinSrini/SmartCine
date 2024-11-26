@@ -242,6 +242,7 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 }
 html.theme-anim, html.theme-anim * { transition: background-color .25s ease, border-color .25s ease, color .25s ease !important; }
 svg.logo { width: 24px; height: 24px; flex: none; }
+.touch .kbd-only { display: none !important; }
 .about { width: min(640px, calc(100vw - 32px)); max-height: min(86vh, 900px); padding: 0; border: 1px solid var(--line); border-radius: 20px;
   background: var(--card); color: var(--text); box-shadow: 0 30px 80px rgba(0,0,0,.25); overflow-y: auto; scrollbar-width: thin; }
 .about[open] { animation: aboutIn .32s var(--ease); }
