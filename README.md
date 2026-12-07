@@ -305,6 +305,9 @@ GitHub Pages only serves static files, so the Python app runs on **Google Cloud 
 zero when idle. The GitHub Pages site (`https://<user>.github.io/SmartCine`) is the public front door:
 it wakes the app and shows it full-screen.
 
+The live app at [arinsrini.github.io/SmartCine](https://arinsrini.github.io/SmartCine) runs this way, on
+Cloud Run in Mumbai (`asia-south1`): [smartcine-894697107995.asia-south1.run.app](https://smartcine-894697107995.asia-south1.run.app).
+
 **One-time setup (about 15 minutes)**
 
 1. **Google Cloud account:** sign in at [console.cloud.google.com](https://console.cloud.google.com) and

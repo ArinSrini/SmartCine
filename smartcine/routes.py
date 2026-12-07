@@ -50,7 +50,7 @@ def _mark_idle(_exc=None):
 
 @bp.after_app_request
 def ensure_cookie(resp):
-    if request.path == "/api/health":   # polled by the github.io front door while the Space wakes
+    if request.path == "/api/health":   # polled by the github.io front door while the app wakes up
         resp.headers["Access-Control-Allow-Origin"] = "*"
     if not request.cookies.get("sc_uid"):
         resp.set_cookie("sc_uid", uuid.uuid4().hex, max_age=3600 * 24 * 365, samesite="Lax")
