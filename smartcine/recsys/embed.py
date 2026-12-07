@@ -13,6 +13,26 @@ log = logging.getLogger(__name__)
 QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 
 
+def available_cpus():
+    """CPUs this process may really use: the container's CPU quota (cgroup v2 / v1) when set,
+    otherwise the affinity mask. os.cpu_count() reports the host's cores, which oversubscribes
+    small containers (e.g. Cloud Run with 1 vCPU) and makes ONNX threads fight each other."""
+    n = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else (os.cpu_count() or 1)
+    try:
+        quota, period = open("/sys/fs/cgroup/cpu.max").read().split()[:2]
+        if quota != "max":
+            n = min(n, max(1, round(int(quota) / int(period))))
+    except (OSError, ValueError):
+        try:
+            q = int(open("/sys/fs/cgroup/cpu/cpu.cfs_quota_us").read())
+            p = int(open("/sys/fs/cgroup/cpu/cpu.cfs_period_us").read())
+            if q > 0:
+                n = min(n, max(1, round(q / p)))
+        except (OSError, ValueError):
+            pass
+    return max(1, n)
+
+
 class Embedder:
     _lock = threading.Lock()
 
@@ -39,7 +59,7 @@ class Embedder:
                         else:
                             from fastembed import TextEmbedding
                             self._model = TextEmbedding(self.model_name, cache_dir=self.cache_dir,
-                                                        threads=os.cpu_count(), max_length=192)
+                                                        threads=available_cpus(), max_length=192)
                     except Exception as e:  # noqa: BLE001
                         log.warning("Sentence embedder unavailable (%s); semantic channel disabled", e)
                         self.available = False

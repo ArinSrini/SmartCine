@@ -92,6 +92,7 @@ class CatalogIndex:
         self.F = None
         self.emb_detailed = set()
         self._queue, self._worker = {}, None
+        self.active_requests = 0      # visitor requests in flight; background work yields to them
         self._tfidf = None
         self._tfidf_built = None
         self._plot, self._plot_built = None, None
@@ -179,10 +180,18 @@ class CatalogIndex:
             w.join(timeout=5)
             log.info("embedding queue: %d movies left", pending)
 
+    def _yield_to_requests(self, max_wait=20.0):
+        """Background embedding pauses while a visitor's request is being answered, so on small
+        hosts (1 vCPU or less) the answer is not slowed down by catalogue housekeeping."""
+        t0 = time.time()
+        while self.active_requests > 0 and time.time() - t0 < max_wait:
+            time.sleep(0.05)
+
     def _drain(self):
         while True:
+            self._yield_to_requests()
             with self.lock:
-                batch = list(self._queue.values())[:256 if getattr(self.embedder, "static", False) else 16]
+                batch = list(self._queue.values())[:256 if getattr(self.embedder, "static", False) else 8]
                 for r in batch:
                     self._queue.pop(r["id"], None)
             if not batch:

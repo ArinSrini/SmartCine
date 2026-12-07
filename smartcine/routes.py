@@ -28,6 +28,26 @@ def uid():
     return request.cookies.get("sc_uid") or "anon"
 
 
+_FOREGROUND = ("/api/chat", "/api/movie", "/api/feedback", "/api/profile")
+
+
+@bp.before_app_request
+def _mark_busy():
+    if request.path.startswith(_FOREGROUND):
+        request.environ["sc.busy"] = True
+        cat = sc()["catalog"]
+        with cat.lock:
+            cat.active_requests += 1
+
+
+@bp.teardown_app_request
+def _mark_idle(_exc=None):
+    if request.environ.pop("sc.busy", False):
+        cat = sc()["catalog"]
+        with cat.lock:
+            cat.active_requests = max(0, cat.active_requests - 1)
+
+
 @bp.after_app_request
 def ensure_cookie(resp):
     if request.path == "/api/health":   # polled by the github.io front door while the Space wakes

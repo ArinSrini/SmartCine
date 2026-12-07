@@ -302,15 +302,19 @@ The date of the last refresh and the number of new movies are shown on the Resea
 ## Deploy your own
 
 GitHub Pages only serves static files, so the Python app runs on **Google Cloud Run**, which scales to
-zero when idle and has a generous monthly free tier. The GitHub Pages site
-(`https://<user>.github.io/SmartCine`) is the public front door: it wakes the app and shows it full-screen.
+zero when idle. The GitHub Pages site (`https://<user>.github.io/SmartCine`) is the public front door:
+it wakes the app and shows it full-screen.
 
-**One-time setup (about 10 minutes)**
+**One-time setup (about 15 minutes)**
 
-1. **Google Cloud:** sign in at [console.cloud.google.com](https://console.cloud.google.com), create a
-   project, and link a billing account (needed even for free-tier use). Setting a small **budget alert**
-   (Billing → Budgets & alerts) is a good idea.
-2. **Deploy from Cloud Shell:** click the `>_` (Activate Cloud Shell) icon in the console and run:
+1. **Google Cloud account:** sign in at [console.cloud.google.com](https://console.cloud.google.com) and
+   start the free trial (new accounts get $300 of credit; the card is only charged if you later click
+   *Upgrade*). Create a project, e.g. `smartcine`.
+2. **Safety limits** (Billing → Budgets & alerts):
+   - a **budget alert** of ₹50 on the project, so any spend at all is emailed to you;
+   - a **spend cap** (*Spend cap enforcement*) of ₹100 on the project's **Cloud Run** service, which pauses
+     the app if it is ever reached and resets next month.
+3. **Deploy from Cloud Shell:** click `>_` (Activate Cloud Shell) in the console and run:
 
    ```bash
    git clone https://github.com/ArinSrini/SmartCine.git && cd SmartCine
@@ -318,28 +322,43 @@ zero when idle and has a generous monthly free tier. The GitHub Pages site
    bash deploy/cloudrun.sh
    ```
 
-   The script asks for your TMDB token and a refresh secret (hidden input, nothing is saved in the repo).
-   It then builds the `Dockerfile` with Cloud Build and deploys a public service: 2 GiB, 1 vCPU,
-   scale-to-zero, at most one instance. At the end it prints the app's URL (`https://smartcine-…run.app`).
-3. **GitHub repository → Settings → Secrets and variables → Actions:**
-   - *Variables*: `APP_URL` = the URL printed by the script
-   - *Secrets*: `REFRESH_TOKEN` = the same refresh secret you typed in step 2
-4. **GitHub repository → Settings → Pages → Source:** *GitHub Actions*, then run the **Publish site to
-   GitHub Pages** workflow from the Actions tab.
+   The script asks for your TMDB token and a refresh secret (hidden input, never saved in the repo),
+   builds the `Dockerfile` with Cloud Build and deploys a public service. It prints the app's URL
+   (`https://smartcine-…run.app`).
+4. **GitHub → Settings → Secrets and variables → Actions:** variable `APP_URL` = that URL; secret
+   `REFRESH_TOKEN` = the same refresh secret. Then run **Publish site to GitHub Pages** in the Actions tab.
 
-**Automatic redeploys (optional):** in the Cloud Run console, open the `smartcine` service and choose
-**Set up continuous deployment**. Connect this GitHub repository, branch `main`, build type *Dockerfile*.
-Every push then rebuilds and redeploys automatically. Otherwise, re-run `bash deploy/cloudrun.sh`
-after pulling changes.
+Re-run `bash deploy/cloudrun.sh` (after `git pull`) to deploy new changes.
 
-**Costs and limits**
-- Cloud Run's free tier (request-based billing) covers 180,000 vCPU-seconds, 360,000 GiB-seconds and
-  2 million requests a month, which is plenty for a portfolio project. Instances only bill while handling requests.
-- Container image storage beyond 0.5 GB costs a few cents a month; builds get 2,500 free minutes a month.
-- After a period without visitors the first request takes a few extra seconds while the app starts.
-- Storage on Cloud Run is temporary: the local cache is rebuilt after a restart, and the app refreshes itself on start.
+**Cost guard rails built into the deploy script**
+
+| Setting | Why |
+|---|---|
+| min instances **0** | nothing runs, and nothing is billed, while nobody is using the app |
+| max instances **1** | traffic spikes or bots cannot multiply the bill |
+| request-based billing | CPU is billed only while a request is being answered |
+| 1 vCPU · 2 GiB | the free 180,000 vCPU-s and 360,000 GiB-s both last about 50 *active* hours a month |
+| image cleanup policy | only the newest image (~265 MB) is kept, inside the free 0.5 GB of Artifact Registry |
+| source cleanup | uploaded source archives are deleted after each build |
+| month-end refresh in-request | the refresh runs inside one request, so no always-on CPU is needed |
+
+Things that are not covered by any free tier, so a busy month can cost a few cents once the trial is
+over: outbound traffic to visitors outside North America (the app sends only text, since posters load
+straight from TMDB) and the build/source archive for a few minutes during each deploy.
+
+**Notes**
+- After ~15 minutes without visitors the app sleeps; the next visit takes a few extra seconds to start,
+  and the first answers rebuild its working catalogue from TMDB.
+- Cloud Run's disk is temporary. Visitors' likes, My List and learned preferences are mirrored in their
+  browser and restored automatically after a restart.
 - GitHub pauses scheduled workflows in repositories with no activity for 60 days. Re-enable
   *Monthly movie refresh* in the Actions tab if that happens.
+
+**Zero-cost alternative (no card at all): Render.** `render.yaml` deploys a free Render web service
+(Render → New → Blueprint → this repository). Without a payment method Render suspends a free service
+at its limits instead of charging. The free instance is small (512 MB, 0.1 CPU), so this build uses a
+lighter embedding model (Model2Vec `potion-base-8M` with its own cold-start bridge) and answers are
+noticeably slower.
 
 Any other container host works too: `docker build -t smartcine . && docker run -p 8080:8080 -e TMDB_READ_TOKEN=... smartcine`.
 
@@ -352,6 +371,7 @@ Any other container host works too: `docker build -t smartcine . && docker run -
 | `GET /api/movie/<tmdb_id>/more` | "More like this" |
 | `POST /api/feedback` | `{movie_id, action}`: `like`, `dislike`, `list`, or `unlike` / `undislike` / `unlist` |
 | `GET /api/profile` · `POST /api/reset` | Your likes, list and learned weights / reset them |
+| `GET /api/profile/export` · `POST /api/profile/restore` | Portable copy of the profile, kept in the browser and restored after a server restart |
 | `GET /api/lab` | Evaluation results, model metadata, last refresh |
 | `GET /api/health` | Liveness and catalogue size |
 | `POST /api/admin/refresh` | Trigger the monthly refresh (header `X-Refresh-Token`) |
@@ -363,7 +383,7 @@ Users are anonymous: the browser keeps a random ID and sends it as `X-User` (a c
 | Where | What |
 |---|---|
 | `instance/smartcine.db` (SQLite, git-ignored) | TMDB response cache, movie catalogue, synopsis embeddings, likes / My List, learned weights, last refresh |
-| Browser `localStorage` | Chat threads (Recent), theme, anonymous user ID |
+| Browser `localStorage` | Chat threads (Recent), theme, anonymous user ID, and a copy of your likes / My List / learned weights (restored if the server's disk was wiped) |
 | `~/.cache/smartcine/` | The embedding model |
 | `models/` (in git, ≈ 8 MB) | Trained collaborative models and their metadata |
 

@@ -124,28 +124,33 @@ class Engine:
         return top if langs.count(top) / len(langs) >= 0.6 else None
 
     # ================================================================ data access
-    def details(self, mid):
+    def details(self, mid, embed=True, side=True):
         m = self.tmdb.movie(mid)
         if not m:
             return None
         rec = normalize(m, self.cfg.TMDB_REGION)
-        self.catalog.ensure([rec], inline=1)
-        self.catalog.ensure(side_items(m), inline=0)
+        if embed:
+            self.catalog.ensure([rec], inline=1)
+        if side:   # also file the movie's "recommendations"/"similar" lists into the catalogue
+            self.catalog.ensure(side_items(m), inline=0)
         return rec
 
-    def details_many(self, ids, limit=60):
+    def details_many(self, ids, limit=60, inline=8, side=True):
+        """Fetch full records in parallel, then store + embed them in ONE batch: one encoder call
+        for the whole set instead of one per movie queued behind the encoder lock."""
         ids = [i for i in ids if i][:limit]
         have = self.store.get_movies(ids)
         need = [i for i in ids if not (have.get(i) or {}).get("detailed")]
         if need:
-            for rec in self.pool.map(self._safe_details, need):
-                if rec:
-                    have[rec["id"]] = rec
+            got = [r for r in self.pool.map(lambda i: self._safe_details(i, embed=False, side=side), need) if r]
+            for rec in got:
+                have[rec["id"]] = rec
+            self.catalog.ensure(got, inline=inline)
         return have
 
-    def _safe_details(self, mid):
+    def _safe_details(self, mid, embed=True, side=True):
         try:
-            return self.details(mid)
+            return self.details(mid, embed=embed, side=side)
         except Exception as e:  # noqa: BLE001
             log.debug("details %s failed: %s", mid, e)
             return None
@@ -422,13 +427,20 @@ class Engine:
         cands, sources = self.candidates(it, hist)
         cands = [c for c in cands if c not in seen]
         recs = self.store.get_movies(cands)
+        # Collaborative neighbours come from the MovieLens model, not from the local catalogue, so
+        # right after a cold start most of them have no record yet and would be dropped. Fetch the
+        # strongest missing ones first (parallel, cached), so "movies like X" is right from the start.
+        cf_missing = [c for c in cands if c not in recs and sources.get(c, set()) & {"ease", "svd"}][:32]
+        if cf_missing:   # embedded too, so the semantic channel can still demote off-topic popular titles
+            recs.update(self.details_many(cf_missing, limit=32, inline=32, side=False))
         cands = [c for c in cands if self.passes(recs.get(c), it, strict=False)]
         if not cands:
             return {"items": [], "debug": {"reason": "no candidates", "ms": int((time.time() - t0) * 1000)}}
 
         # enrich the head of the candidate pool with credits/keywords (cached 7 days)
         recs.update(self.details_many([c for c in cands[:40] if not (recs.get(c) or {}).get("detailed")], limit=40))
-        self.catalog.ensure([recs[c] for c in cands[:150] if c in recs and c not in self.catalog.pos], inline=24)
+        self.catalog.ensure([recs[c] for c in cands[:150] if c in recs and c not in self.catalog.pos],
+                            inline=24 if getattr(self.embedder, "static", False) else 8)
 
         rankings, raw = self.channels(cands, recs, hist, it, sources)
         weights, post = self.thompson_weights(user, sample=sample)
