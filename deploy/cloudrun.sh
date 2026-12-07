@@ -40,11 +40,23 @@ echo "Enabling the required APIs (first run only)..."
 gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
   --project "${PROJECT}"
 
-# Source deploys build with the Compute Engine default service account, which needs the builder role.
+# Source deploys build with the Compute Engine default service account, which needs the builder
+# role (and permission to use the project's APIs). New grants take a minute or two to propagate.
 PROJECT_NUMBER="$(gcloud projects describe "${PROJECT}" --format 'value(projectNumber)')"
-gcloud projects add-iam-policy-binding "${PROJECT}" \
-  --member "serviceAccount:${PROJECT_NUMBER}-compute@developer.gserviceaccount.com" \
-  --role roles/run.builder --condition None --quiet >/dev/null
+BUILD_SA="serviceAccount:${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
+NEW_GRANT=0
+for ROLE in roles/run.builder roles/serviceusage.serviceUsageConsumer; do
+  if ! gcloud projects get-iam-policy "${PROJECT}" --flatten bindings[].members \
+       --filter "bindings.role=${ROLE} AND bindings.members=${BUILD_SA}" --format 'value(bindings.role)' | grep -q .; then
+    gcloud projects add-iam-policy-binding "${PROJECT}" --member "${BUILD_SA}" --role "${ROLE}" \
+      --condition None --quiet >/dev/null
+    NEW_GRANT=1
+  fi
+done
+if [ "${NEW_GRANT}" = 1 ]; then
+  echo "Granted build permissions; waiting 90 s for them to take effect..."
+  sleep 90
+fi
 
 echo "Building and deploying (about 5-8 minutes the first time)..."
 gcloud run deploy "${SERVICE}" \
