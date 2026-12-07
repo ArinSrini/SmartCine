@@ -1,5 +1,5 @@
-# Month-end catalogue refresh for the hosted app: wakes the Hugging Face Space (free Spaces
-# sleep when idle) and asks it to pull the month's new and upcoming releases in every language.
+# Month-end catalogue refresh for the hosted app (Cloud Run): wakes the service (it scales to zero
+# when idle) and asks it to pull the month's new and upcoming releases in every language.
 # The app also refreshes itself at month end whenever it is running; this makes sure it happens
 # even if nobody has opened it recently.
 name: Monthly movie refresh
@@ -11,7 +11,7 @@ on:
 
 jobs:
   refresh:
-    if: ${{ vars.HF_USERNAME != '' }}
+    if: ${{ vars.APP_URL != '' }}
     runs-on: ubuntu-latest
     steps:
       - name: Run only on the last day of the month
@@ -20,21 +20,19 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$(date -u -d tomorrow +%d)" = "01" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Wake the Space and trigger the refresh
+      - name: Wake the app and run the refresh
         if: steps.when.outputs.run == 'true'
         env:
-          HF_USERNAME: ${{ vars.HF_USERNAME }}
+          APP_URL: ${{ vars.APP_URL }}
           REFRESH_TOKEN: ${{ secrets.REFRESH_TOKEN }}
         run: |
-          sub=$(echo "$HF_USERNAME" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g')
-          url="https://${sub}-smartcine.hf.space"
+          url="${APP_URL%/}"
           for i in $(seq 1 20); do
             code=$(curl -s -o /dev/null -w '%{http_code}' "$url/api/health" || true)
             echo "attempt $i: $code"
             [ "$code" = "200" ] && break
-            sleep 30
+            sleep 15
           done
-          curl -fsS -X POST "$url/api/admin/refresh" -H "X-Refresh-Token: $REFRESH_TOKEN"
+          # wait=1 runs the refresh inside the request (Cloud Run only gives CPU during requests)
+          curl -fsS --max-time 900 -X POST "$url/api/admin/refresh?wait=1" -H "X-Refresh-Token: $REFRESH_TOKEN"
           echo
-          sleep 120
-          curl -fsS "$url/api/health"

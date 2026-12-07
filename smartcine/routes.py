@@ -303,8 +303,14 @@ def admin_refresh():
     token = current_app.config.get("REFRESH_TOKEN")
     if not token or request.headers.get("X-Refresh-Token") != token:
         return jsonify(error="forbidden"), 403
-    import threading
     from . import scheduler
+    if request.args.get("wait"):
+        # Serverless hosts (Cloud Run) only give the container CPU while a request is open,
+        # so the monthly job asks for the refresh to run inside this request.
+        info = scheduler.refresh_month(sc()["engine"])
+        sc()["catalog"].wait()
+        return jsonify(ok=True, done=True, refresh=info, catalogue=sc()["catalog"].size())
+    import threading
     threading.Thread(target=scheduler.refresh_month, args=(sc()["engine"],), daemon=True).start()
     return jsonify(ok=True, started=True, last=scheduler.last_refresh(sc()["store"])), 202
 

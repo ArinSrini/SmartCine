@@ -1,4 +1,4 @@
-# SmartCine image for Hugging Face Spaces (Docker SDK) or any container host.
+# SmartCine container image: Google Cloud Run (see deploy/cloudrun.sh) or any container host.
 FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -6,9 +6,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     SMARTCINE_EMBED_CACHE=/home/user/.cache/smartcine \
     HF_HOME=/home/user/.cache/huggingface \
-    PORT=7860
+    PORT=8080
 
-# Spaces run containers as uid 1000
 RUN useradd -m -u 1000 user
 WORKDIR /home/user/app
 
@@ -22,6 +21,7 @@ USER user
 RUN python -c "from smartcine.config import Config; from smartcine.recsys.embed import Embedder; \
 Embedder(Config.EMBED_MODEL, Config.EMBED_CACHE).encode(['warm up'])"
 
-EXPOSE 7860
+EXPOSE 8080
 # One worker (the catalogue index lives in memory), many threads for concurrent chats.
-CMD ["sh", "-c", "gunicorn -w 1 --threads 8 --timeout 180 -b 0.0.0.0:${PORT} app:app"]
+# Cloud Run sets $PORT (8080); long timeout so the monthly refresh can run inside one request.
+CMD ["sh", "-c", "gunicorn -w 1 --threads 8 --timeout 900 -b 0.0.0.0:${PORT} app:app"]

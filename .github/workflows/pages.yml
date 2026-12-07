@@ -25,18 +25,13 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
-      - name: Point the site at the Hugging Face Space
+      - name: Point the site at the live app
         env:
-          HF_USERNAME: ${{ vars.HF_USERNAME }}
+          APP_URL: ${{ vars.APP_URL }}
         run: |
-          if [ -n "$HF_USERNAME" ]; then
-            sub=$(echo "$HF_USERNAME" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g')
-            url="https://${sub}-smartcine.hf.space"
-          else
-            url=""
-          fi
+          url="${APP_URL%/}"
           sed -i "s|__SPACE_URL__|${url}|g" site/index.html
-          echo "Space URL: ${url:-<not configured>}"
+          echo "App URL: ${url:-<not configured: set the APP_URL repository variable>}"
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

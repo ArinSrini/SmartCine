@@ -41,7 +41,7 @@
       <h1>SmartCine</h1>
       <p id="msg">Waking up the recommender…</p>
       <div class="bar" id="bar"></div>
-      <div class="hint" id="hint">It runs on a free server that sleeps when idle, so the first visit can take up to a minute.</div>
+      <div class="hint" id="hint">It runs on a server that sleeps when idle, so the first visit can take a few seconds longer.</div>
       <div class="links">
         <a href="https://github.com/ArinSrini/SmartCine">Source &amp; docs</a>
         <a href="https://ieeexplore.ieee.org/document/11501030">Research paper</a>
@@ -51,11 +51,11 @@
   </div>
   <iframe id="app" title="SmartCine" allow="autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write" hidden></iframe>
   <script>
-    const SPACE = "__SPACE_URL__";   // filled in by .github/workflows/pages.yml
+    const SPACE = "__SPACE_URL__";   // the Cloud Run URL, filled in by .github/workflows/pages.yml
     const $ = id => document.getElementById(id);
     if (!SPACE || SPACE.startsWith("__")) {
       $("msg").textContent = "The live app hasn't been connected yet.";
-      $("hint").innerHTML = 'Set the <code>HF_USERNAME</code> repository variable (see the README) or run it locally in two commands.';
+      $("hint").innerHTML = 'Set the <code>APP_URL</code> repository variable (see the README), or run it locally in two commands.';
       $("bar").hidden = true;
     } else {
       $("direct").href = SPACE; $("direct").hidden = false;

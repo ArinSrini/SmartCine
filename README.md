@@ -293,7 +293,7 @@ SmartCine never ships a frozen dataset; movies come live from TMDB and are cache
 |---|---|
 | Every start | Background sync of this week's trending, now-playing, upcoming and regional lists |
 | **Month end** (last day, from 18:00), plus a catch-up if the app was off | **Automatic refresh**: new and upcoming releases from the last 45 days to the next 90, in 12 languages, added to the catalogue and indexed |
-| Hosted app | The [`monthly-refresh`](.github/workflows/monthly-refresh.yml) GitHub Action wakes the Space at month end and triggers the same refresh |
+| Hosted app | The [`monthly-refresh`](.github/workflows/monthly-refresh.yml) GitHub Action wakes the Cloud Run service at month end and runs the same refresh |
 | On demand | `flask --app app refresh` |
 | Once, recommended | `flask --app app sync --deep`: every Tamil, Telugu, Malayalam, Hindi, Kannada, Bengali and Marathi film since 1950 plus ~13k well-known English films (≈ 48k movies), indexed for plot search. Takes about 10–20 min |
 
@@ -301,31 +301,47 @@ The date of the last refresh and the number of new movies are shown on the Resea
 
 ## Deploy your own
 
-GitHub Pages only serves static files, so the Python app runs on a free
-[Hugging Face Space](https://huggingface.co/spaces) (Docker, 16 GB RAM). The GitHub Pages site
-(`https://<user>.github.io/SmartCine`) is the public front door: it wakes the Space and shows the app
-full-screen. Everything after the one-time setup is automatic.
+GitHub Pages only serves static files, so the Python app runs on **Google Cloud Run**, which scales to
+zero when idle and has a generous monthly free tier. The GitHub Pages site
+(`https://<user>.github.io/SmartCine`) is the public front door: it wakes the app and shows it full-screen.
 
-1. **Hugging Face:** create a free account, then an access token with **write** permission
-   (Settings → Access Tokens).
-2. **GitHub repository → Settings → Secrets and variables → Actions:**
-   - *Variables*: `HF_USERNAME` = your Hugging Face username
-   - *Secrets*: `HF_TOKEN` (the HF token), `TMDB_READ_TOKEN` (your TMDB token),
-     `REFRESH_TOKEN` (any long random string)
-3. **GitHub repository → Settings → Pages → Source:** *GitHub Actions*.
-4. **Actions tab:** run **Deploy app to Hugging Face Space**, then **Publish site to GitHub Pages**
-   (both also run automatically on every push to `main`).
+**One-time setup (about 10 minutes)**
 
-The workflows create the Space `<HF_USERNAME>/SmartCine`, store the secrets in it, build the Docker
-image (`Dockerfile`), and point the site at `https://<hf-username>-smartcine.hf.space`.
+1. **Google Cloud:** sign in at [console.cloud.google.com](https://console.cloud.google.com), create a
+   project, and link a billing account (needed even for free-tier use). Setting a small **budget alert**
+   (Billing → Budgets & alerts) is a good idea.
+2. **Deploy from Cloud Shell:** click the `>_` (Activate Cloud Shell) icon in the console and run:
 
-Good to know:
-- Free Spaces sleep after about 48 hours without visitors; the site shows a "waking up" screen for up to a minute.
-- Without paid persistent storage the cache is rebuilt after a restart; the app refreshes itself on start.
+   ```bash
+   git clone https://github.com/ArinSrini/SmartCine.git && cd SmartCine
+   gcloud config set project <your-project-id>
+   bash deploy/cloudrun.sh
+   ```
+
+   The script asks for your TMDB token and a refresh secret (hidden input, nothing is saved in the repo).
+   It then builds the `Dockerfile` with Cloud Build and deploys a public service: 2 GiB, 1 vCPU,
+   scale-to-zero, at most one instance. At the end it prints the app's URL (`https://smartcine-…run.app`).
+3. **GitHub repository → Settings → Secrets and variables → Actions:**
+   - *Variables*: `APP_URL` = the URL printed by the script
+   - *Secrets*: `REFRESH_TOKEN` = the same refresh secret you typed in step 2
+4. **GitHub repository → Settings → Pages → Source:** *GitHub Actions*, then run the **Publish site to
+   GitHub Pages** workflow from the Actions tab.
+
+**Automatic redeploys (optional):** in the Cloud Run console, open the `smartcine` service and choose
+**Set up continuous deployment**. Connect this GitHub repository, branch `main`, build type *Dockerfile*.
+Every push then rebuilds and redeploys automatically. Otherwise, re-run `bash deploy/cloudrun.sh`
+after pulling changes.
+
+**Costs and limits**
+- Cloud Run's free tier (request-based billing) covers 180,000 vCPU-seconds, 360,000 GiB-seconds and
+  2 million requests a month, which is plenty for a portfolio project. Instances only bill while handling requests.
+- Container image storage beyond 0.5 GB costs a few cents a month; builds get 2,500 free minutes a month.
+- After a period without visitors the first request takes a few extra seconds while the app starts.
+- Storage on Cloud Run is temporary: the local cache is rebuilt after a restart, and the app refreshes itself on start.
 - GitHub pauses scheduled workflows in repositories with no activity for 60 days. Re-enable
   *Monthly movie refresh* in the Actions tab if that happens.
 
-Any container host works too: `docker build -t smartcine . && docker run -p 7860:7860 -e TMDB_READ_TOKEN=... smartcine`.
+Any other container host works too: `docker build -t smartcine . && docker run -p 8080:8080 -e TMDB_READ_TOKEN=... smartcine`.
 
 ## API
 
@@ -372,8 +388,8 @@ models/                      trained artefacts (cf_models.npz, cf_meta.json)
 scripts/                     prepare_movielens.py, fetch_training_content.py, train_and_evaluate.py
 docs/                        RESEARCH.md, EVALUATION.md, results.json, screenshots/
 site/                        GitHub Pages front door
-deploy/huggingface/          Space deployment script
-.github/workflows/           tests, deploy to Space, GitHub Pages, monthly refresh
+deploy/cloudrun.sh           one-command Google Cloud Run deployment
+.github/workflows/           tests, GitHub Pages, monthly refresh
 notebooks/                   original 2024 notebooks
 tests/                       pytest suite
 ```

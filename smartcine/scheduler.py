@@ -9,7 +9,7 @@ Three ways it runs:
   * automatically inside the app (background thread, checks every 6 hours);
   * `flask --app app refresh` from a terminal;
   * POST /api/admin/refresh with the X-Refresh-Token header (used by the monthly GitHub Action
-    to wake and refresh the hosted Hugging Face Space).
+    to wake and refresh the hosted app on Cloud Run).
 """
 import calendar
 import datetime as dt

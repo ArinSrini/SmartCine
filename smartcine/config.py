@@ -17,7 +17,7 @@ class Config:
 
     # Local backend storage (SQLite). Holds the API cache, the growing movie
     # catalogue, user feedback and bandit state. Never committed to git.
-    # On Hugging Face Spaces with persistent storage enabled, /data survives restarts.
+    # If a writable /data volume is mounted (e.g. a persistent disk), use it so the cache survives restarts.
     _default_data = Path("/data/smartcine") if os.access("/data", os.W_OK) else ROOT / "instance"
     DATA_DIR = Path(os.getenv("SMARTCINE_DATA_DIR", _default_data))
     DB_PATH = DATA_DIR / "smartcine.db"
