@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <style>path,rect{stroke:#21211f}@media (prefers-color-scheme:dark){path,rect{stroke:#ecece8}}</style>
+  <rect x="4" y="6" width="24" height="20" rx="5" stroke-width="2.2"/>
+  <path d="M13.5 12.2v7.6l6.3-3.8z" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M9 6v20M23 6v20" stroke-width="1.4" stroke-dasharray="2 2.4" opacity=".55"/>
+</svg>

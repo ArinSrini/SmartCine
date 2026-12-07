@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS feedback (
 CREATE TABLE IF NOT EXISTS bandit (
     user TEXT NOT NULL, arm TEXT NOT NULL, alpha REAL NOT NULL, beta REAL NOT NULL,
     PRIMARY KEY(user, arm));
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS impressions (
     user TEXT NOT NULL, movie_id INTEGER NOT NULL, arms TEXT NOT NULL, ts REAL NOT NULL,
     PRIMARY KEY(user, movie_id));
@@ -56,6 +57,15 @@ class Store:
     def cache_put(self, key, body):
         with self.conn() as c:
             c.execute("REPLACE INTO http_cache VALUES (?,?,?)", (key, json.dumps(body), time.time()))
+
+    # ---------- meta (e.g. last monthly refresh) ----------
+    def get_meta(self, key):
+        row = self.conn().execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
+        return row[0] if row else None
+
+    def set_meta(self, key, value):
+        with self.conn() as c:
+            c.execute("REPLACE INTO meta VALUES (?,?)", (key, value))
 
     # ---------- catalogue ----------
     def upsert_movies(self, recs):

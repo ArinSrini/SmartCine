@@ -1,0 +1,15 @@
+.git
+.github
+.vscode
+.venv
+venv
+.env
+instance
+data
+notebooks
+site
+tests
+docs/screenshots
+**/__pycache__
+**/.pytest_cache
+**/.DS_Store

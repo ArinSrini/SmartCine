@@ -19,11 +19,18 @@ def sc():
 
 
 def uid():
-    return request.cookies.get("sc_uid") or request.headers.get("X-User") or "anon"
+    # The front end sends a per-browser id in X-User (works inside the github.io iframe, where
+    # third-party cookies are blocked); the cookie is the fallback for plain API clients.
+    h = (request.headers.get("X-User") or "").strip()
+    if h and len(h) <= 64 and h.replace("-", "").isalnum():
+        return h
+    return request.cookies.get("sc_uid") or "anon"
 
 
 @bp.after_app_request
 def ensure_cookie(resp):
+    if request.path == "/api/health":   # polled by the github.io front door while the Space wakes
+        resp.headers["Access-Control-Allow-Origin"] = "*"
     if not request.cookies.get("sc_uid"):
         resp.set_cookie("sc_uid", uuid.uuid4().hex, max_age=3600 * 24 * 365, samesite="Lax")
     return resp
@@ -290,6 +297,24 @@ def reset():
     return jsonify(ok=True)
 
 
+# ------------------------------------------------------------------ monthly refresh
+@bp.post("/api/admin/refresh")
+def admin_refresh():
+    token = current_app.config.get("REFRESH_TOKEN")
+    if not token or request.headers.get("X-Refresh-Token") != token:
+        return jsonify(error="forbidden"), 403
+    import threading
+    from . import scheduler
+    threading.Thread(target=scheduler.refresh_month, args=(sc()["engine"],), daemon=True).start()
+    return jsonify(ok=True, started=True, last=scheduler.last_refresh(sc()["store"])), 202
+
+
+@bp.get("/api/health")
+def health():
+    from . import scheduler
+    return jsonify(ok=True, catalogue=sc()["catalog"].size(), last_refresh=scheduler.last_refresh(sc()["store"]))
+
+
 # ------------------------------------------------------------------ research lab
 @bp.get("/api/lab")
 def lab_data():
@@ -298,6 +323,8 @@ def lab_data():
     results = json.loads(res_path.read_text()) if res_path.exists() else None
     meta = json.loads(meta_path.read_text()) if meta_path.exists() else None
     _, post = sc()["engine"].thompson_weights(uid(), sample=False)
+    from . import scheduler
     return jsonify(results=results, meta=meta, bandit=post, prior=sc()["engine"].prior,
+                   last_refresh=scheduler.last_refresh(sc()["store"]),
                    catalogue=sc()["catalog"].size(), cf_items=sc()["cf"].n if sc()["cf"].ok else 0,
                    embedder=sc()["embedder"].model_name if sc()["embedder"].available else None)

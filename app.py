@@ -3,6 +3,7 @@
     python app.py            # http://127.0.0.1:5000
     flask --app app sync           # pull this week's lists from TMDB into the local backend
     flask --app app sync --deep    # full historical catalogue (all Indian languages since 1950 + English)
+    flask --app app refresh        # run the monthly "new releases" refresh now
 """
 import os
 
@@ -24,6 +25,15 @@ def sync_cmd(deep, since):
     print(f"synced {n} current movies")
     if deep:
         sync_deep(engine, since=since)
+    engine.catalog.wait()
+
+
+@app.cli.command("refresh")
+def refresh_cmd():
+    """Run the monthly refresh now: new + upcoming releases in every language, current lists."""
+    from smartcine.scheduler import refresh_month
+    engine = app.extensions["smartcine"]["engine"]
+    print(refresh_month(engine))
     engine.catalog.wait()
 
 

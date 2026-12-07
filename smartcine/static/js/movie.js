@@ -1,8 +1,15 @@
 // SmartCine movie page
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s = "") => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const USER = (() => {   // per-browser id; works when embedded (third-party cookies are blocked)
+  try {
+    let u = localStorage.getItem("sc_user");
+    if (!u) { u = (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36)).replace(/-/g, ""); localStorage.setItem("sc_user", u); }
+    return u;
+  } catch { return ""; }
+})();
 const api = async (url, opts = {}) => {
-  const r = await fetch(url, { headers: { "Content-Type": "application/json" }, ...opts });
+  const r = await fetch(url, { ...opts, headers: { "Content-Type": "application/json", ...(USER ? { "X-User": USER } : {}) } });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || r.statusText);
   return j;

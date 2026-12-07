@@ -91,7 +91,8 @@
     $("#kv").innerHTML = [
       ["Movies in local catalogue", d.catalogue?.toLocaleString()], ["Movies in CF model", d.cf_items?.toLocaleString()],
       ["Training interactions", d.meta?.interactions?.toLocaleString()], ["Embedding model", (d.embedder || "off").split("/").pop()],
-      ["EASE λ (tuned)", d.meta?.ease_lambda], ["Trained", d.meta?.trained]].map(([k, v]) => `<div><b>${v ?? "–"}</b><small>${k}</small></div>`).join("");
+      ["EASE λ (tuned)", d.meta?.ease_lambda], ["Trained", d.meta?.trained],
+      ["Last monthly refresh", d.last_refresh ? `${d.last_refresh.at.slice(0, 10)} · +${d.last_refresh.new_movies}` : "pending"]].map(([k, v]) => `<div><b>${v ?? "–"}</b><small>${k}</small></div>`).join("");
     if (d.results) {
       const W = d.results.warm, models = Object.keys(W), cols = ["recall@10", "ndcg@10", "precision@10", "f1@10", "hit@10", "mrr@20", "coverage@10", "novelty@10", "ils@10", "personalization@10", "gini@10"];
       $("#proto").textContent = "· " + d.meta.protocol;

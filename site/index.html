@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SmartCine: conversational movie recommender</title>
+  <meta name="description" content="Ask for movies in your own words: Tamil, Telugu, Malayalam, Hindi, Korean and world cinema. A research-grade hybrid recommender by Arindham Srinivasan.">
+  <meta property="og:title" content="SmartCine">
+  <meta property="og:description" content="A conversational, research-grade movie recommender for Indian and world cinema.">
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg: #fbfbf9; --card: #fff; --line: #e3e3dd; --text: #1f1f1d; --muted: #73736d; --faint: #a2a29b; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #191a1a; --card: #232424; --line: #2e3030; --text: #ececE8; --muted: #9a9a94; --faint: #6d6d68; } }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 15px/1.6 Inter, system-ui, sans-serif; }
+    iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; transition: opacity .5s; }
+    iframe.ready { opacity: 1; }
+    .splash { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; transition: opacity .4s; }
+    .splash.gone { opacity: 0; pointer-events: none; }
+    .box { max-width: 460px; text-align: center; }
+    .mark { width: 56px; height: 56px; margin: 0 auto 22px; color: var(--text); }
+    h1 { font-size: 28px; font-weight: 600; letter-spacing: -.03em; margin: 0 0 8px; }
+    p { color: var(--muted); margin: 0 0 18px; }
+    .bar { height: 3px; width: 220px; margin: 22px auto 0; border-radius: 3px; background: var(--line); overflow: hidden; position: relative; }
+    .bar::after { content: ""; position: absolute; inset: 0; width: 40%; background: var(--text); border-radius: 3px; animation: slide 1.4s ease-in-out infinite; }
+    @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
+    .hint { font-size: 13px; color: var(--faint); margin-top: 18px; }
+    a { color: var(--text); }
+    .links { display: flex; gap: 14px; justify-content: center; font-size: 14px; margin-top: 18px; }
+    .links a { color: var(--muted); text-decoration: none; border-bottom: 1px solid var(--line); }
+    .links a:hover { color: var(--text); }
+  </style>
+</head>
+<body>
+  <div class="splash" id="splash">
+    <div class="box">
+      <svg class="mark" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="6" width="24" height="20" rx="5"/><path d="M13.5 12.2v7.6l6.3-3.8z"/><path d="M9 6v20M23 6v20" stroke-width="1.3" stroke-dasharray="2 2.4" opacity=".55"/></svg>
+      <h1>SmartCine</h1>
+      <p id="msg">Waking up the recommender…</p>
+      <div class="bar" id="bar"></div>
+      <div class="hint" id="hint">It runs on a free server that sleeps when idle, so the first visit can take up to a minute.</div>
+      <div class="links">
+        <a href="https://github.com/ArinSrini/SmartCine">Source &amp; docs</a>
+        <a href="https://ieeexplore.ieee.org/document/11501030">Research paper</a>
+        <a id="direct" href="#" hidden>Open the app directly</a>
+      </div>
+    </div>
+  </div>
+  <iframe id="app" title="SmartCine" allow="autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write" hidden></iframe>
+  <script>
+    const SPACE = "__SPACE_URL__";   // filled in by .github/workflows/pages.yml
+    const $ = id => document.getElementById(id);
+    if (!SPACE || SPACE.startsWith("__")) {
+      $("msg").textContent = "The live app hasn't been connected yet.";
+      $("hint").innerHTML = 'Set the <code>HF_USERNAME</code> repository variable (see the README) or run it locally in two commands.';
+      $("bar").hidden = true;
+    } else {
+      $("direct").href = SPACE; $("direct").hidden = false;
+      const frame = $("app");
+      let shown = false;
+      const show = () => {
+        if (shown) return; shown = true;
+        frame.src = SPACE + location.search;
+        frame.hidden = false;
+        frame.onload = () => { frame.classList.add("ready"); $("splash").classList.add("gone"); };
+      };
+      // poll the health endpoint so we only reveal the app once the server is awake
+      const t0 = Date.now();
+      (async function poll() {
+        try {
+          const r = await fetch(SPACE + "/api/health", { cache: "no-store" });
+          if (r.ok) return show();
+        } catch (e) { /* still waking */ }
+        if (Date.now() - t0 > 150000) {
+          $("msg").textContent = "The server is taking longer than usual to wake up.";
+          $("hint").textContent = "Try opening the app directly, or refresh in a minute.";
+          $("bar").hidden = true;
+          return;
+        }
+        if (Date.now() - t0 > 20000) $("msg").textContent = "Still waking up, almost there…";
+        setTimeout(poll, 3000);
+      })();
+    }
+  </script>
+</body>
+</html>

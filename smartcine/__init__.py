@@ -34,6 +34,8 @@ def create_app(cfg=Config, warm=True):
 
     if warm and tmdb.configured:
         threading.Thread(target=_warm, args=(engine,), daemon=True).start()
+        from . import scheduler
+        scheduler.start(engine)   # month-end catalogue refresh (+ catch-up after downtime)
     return app
 
 

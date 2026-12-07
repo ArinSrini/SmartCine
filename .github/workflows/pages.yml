@@ -1,0 +1,45 @@
+# Publishes site/ (the public front door) to GitHub Pages: https://<user>.github.io/SmartCine
+# One-time setup: repo Settings -> Pages -> Build and deployment -> Source: "GitHub Actions".
+name: Publish site to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Point the site at the Hugging Face Space
+        env:
+          HF_USERNAME: ${{ vars.HF_USERNAME }}
+        run: |
+          if [ -n "$HF_USERNAME" ]; then
+            sub=$(echo "$HF_USERNAME" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g')
+            url="https://${sub}-smartcine.hf.space"
+          else
+            url=""
+          fi
+          sed -i "s|__SPACE_URL__|${url}|g" site/index.html
+          echo "Space URL: ${url:-<not configured>}"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4

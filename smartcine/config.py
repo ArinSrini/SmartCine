@@ -17,7 +17,9 @@ class Config:
 
     # Local backend storage (SQLite). Holds the API cache, the growing movie
     # catalogue, user feedback and bandit state. Never committed to git.
-    DATA_DIR = Path(os.getenv("SMARTCINE_DATA_DIR", ROOT / "instance"))
+    # On Hugging Face Spaces with persistent storage enabled, /data survives restarts.
+    _default_data = Path("/data/smartcine") if os.access("/data", os.W_OK) else ROOT / "instance"
+    DATA_DIR = Path(os.getenv("SMARTCINE_DATA_DIR", _default_data))
     DB_PATH = DATA_DIR / "smartcine.db"
 
     # Pre-trained, compact model artefacts that ARE committed (< 10 MB total).
@@ -33,3 +35,5 @@ class Config:
     TTL_SEARCH = 24 * 3600
 
     SECRET_KEY = os.getenv("SECRET_KEY", "dev-smartcine")
+    # Shared secret for POST /api/admin/refresh (used by the monthly GitHub Action). Empty = disabled.
+    REFRESH_TOKEN = os.getenv("REFRESH_TOKEN", "").strip()

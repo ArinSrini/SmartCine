@@ -1,0 +1,40 @@
+# Month-end catalogue refresh for the hosted app: wakes the Hugging Face Space (free Spaces
+# sleep when idle) and asks it to pull the month's new and upcoming releases in every language.
+# The app also refreshes itself at month end whenever it is running; this makes sure it happens
+# even if nobody has opened it recently.
+name: Monthly movie refresh
+
+on:
+  schedule:
+    - cron: "30 18 28-31 * *"   # 18:30 UTC = midnight IST, on the possible last days of a month
+  workflow_dispatch:
+
+jobs:
+  refresh:
+    if: ${{ vars.HF_USERNAME != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run only on the last day of the month
+        id: when
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$(date -u -d tomorrow +%d)" = "01" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Wake the Space and trigger the refresh
+        if: steps.when.outputs.run == 'true'
+        env:
+          HF_USERNAME: ${{ vars.HF_USERNAME }}
+          REFRESH_TOKEN: ${{ secrets.REFRESH_TOKEN }}
+        run: |
+          sub=$(echo "$HF_USERNAME" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g')
+          url="https://${sub}-smartcine.hf.space"
+          for i in $(seq 1 20); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$url/api/health" || true)
+            echo "attempt $i: $code"
+            [ "$code" = "200" ] && break
+            sleep 30
+          done
+          curl -fsS -X POST "$url/api/admin/refresh" -H "X-Refresh-Token: $REFRESH_TOKEN"
+          echo
+          sleep 120
+          curl -fsS "$url/api/health"
