@@ -119,7 +119,7 @@ The **ⓘ** button (top right) explains all of this inside the app; the **☀/�
 | Home | Answer (dark mode) |
 |---|---|
 | <img src="docs/screenshots/home.png" alt="Home"> | <img src="docs/screenshots/answer-dark.png" alt="Answer in dark mode"> |
-| **Movie page** | **Cast, trailers and where to watch** |
+| **Movie page - Info and where to watch** | **SmartCine Recommendation, Cast and trailers** |
 | <img src="docs/screenshots/movie.png" alt="Movie page"> | <img src="docs/screenshots/movie-details.png" alt="Movie details"> |
 | **About / help** | **Research Lab** |
 | <img src="docs/screenshots/about.png" alt="About popup"> | <img src="docs/screenshots/lab.png" alt="Research Lab"> |
