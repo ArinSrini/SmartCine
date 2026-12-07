@@ -7,6 +7,7 @@ scipy>=1.11
 scikit-learn>=1.4
 rapidfuzz>=3.6
 fastembed>=0.4        # ONNX sentence embeddings (BAAI/bge-small-en-v1.5), no PyTorch needed
+model2vec>=0.4        # static embeddings (minishlab/potion-base-8M) for small free hosts
 
 # dev / research
 pytest>=8.0

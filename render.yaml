@@ -1,0 +1,21 @@
+# Render Blueprint: one free web service running SmartCine (lite image).
+# Render -> New -> Blueprint -> pick this repository. No payment method is needed for the free plan;
+# without one, Render suspends free services when a free limit is reached instead of charging.
+services:
+  - type: web
+    name: smartcine
+    runtime: docker
+    plan: free                      # must stay explicit: a web service without a plan is created as a paid one
+    region: singapore               # closest Render region to India
+    branch: main
+    autoDeploy: true
+    dockerfilePath: ./deploy/render.Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: TMDB_READ_TOKEN        # Render asks you for the value when you create the Blueprint
+        sync: false
+      - key: REFRESH_TOKEN          # same value as the GitHub secret REFRESH_TOKEN
+        sync: false
+      - key: TMDB_REGION
+        value: IN

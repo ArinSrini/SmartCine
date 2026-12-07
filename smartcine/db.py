@@ -127,6 +127,35 @@ class Store:
             for t in ("feedback", "bandit", "impressions"):
                 c.execute(f"DELETE FROM {t} WHERE user=?", (user,))
 
+    # ---------- portable per-user profile (survives hosts that wipe the disk) ----------
+    def export_user(self, user, max_impressions=300):
+        c = self.conn()
+        return {
+            "v": 1,
+            "feedback": [dict(movie_id=m, signal=s, kind=k, ts=t) for m, s, k, t in c.execute(
+                "SELECT movie_id, signal, kind, ts FROM feedback WHERE user=? ORDER BY ts", (user,))],
+            "bandit": {a: [al, be] for a, al, be in c.execute(
+                "SELECT arm, alpha, beta FROM bandit WHERE user=?", (user,))},
+            "impressions": [dict(movie_id=m, arms=json.loads(a), ts=t) for m, a, t in c.execute(
+                "SELECT movie_id, arms, ts FROM impressions WHERE user=? ORDER BY ts DESC LIMIT ?",
+                (user, max_impressions))],
+        }
+
+    def has_user(self, user):
+        c = self.conn()
+        return any(c.execute(f"SELECT 1 FROM {t} WHERE user=? LIMIT 1", (user,)).fetchone()
+                   for t in ("feedback", "bandit"))
+
+    def import_user(self, user, fb, bandit, impressions):
+        """Rows must already be validated (see routes.profile_restore)."""
+        with self.conn() as c:
+            c.executemany("REPLACE INTO feedback VALUES (?,?,?,?,?)",
+                          [(user, m, s, k, t) for m, s, k, t in fb])
+            c.executemany("REPLACE INTO bandit VALUES (?,?,?,?)",
+                          [(user, a, al, be) for a, (al, be) in bandit.items()])
+            c.executemany("REPLACE INTO impressions VALUES (?,?,?,?)",
+                          [(user, m, json.dumps(a), t) for m, a, t in impressions])
+
     # ---------- bandit ----------
     def bandit_state(self, user):
         return {a: (al, be) for a, al, be in self.conn().execute(

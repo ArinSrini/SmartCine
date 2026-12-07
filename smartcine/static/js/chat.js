@@ -1,21 +1,9 @@
 // SmartCine chat (Perplexity-style threads). Vanilla ES module, no build step.
 import { initTheme, localizeShortcuts } from "./theme.js";
+import { USER, api } from "./profile.js";
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s = "") => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const md = s => esc(s).split(/\n{2,}/).map(p => `<p>${p.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\*(.+?)\*/g, "<i>$1</i>")}</p>`).join("");
-const USER = (() => {   // per-browser id; works when embedded (third-party cookies are blocked)
-  try {
-    let u = localStorage.getItem("sc_user");
-    if (!u) { u = (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36)).replace(/-/g, ""); localStorage.setItem("sc_user", u); }
-    return u;
-  } catch { return ""; }
-})();
-const api = async (url, opts = {}) => {
-  const r = await fetch(url, { ...opts, headers: { "Content-Type": "application/json", ...(USER ? { "X-User": USER } : {}) } });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || r.statusText);
-  return j;
-};
 const I = {
   arrow: '<svg class="i" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',
   plus: '<svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',

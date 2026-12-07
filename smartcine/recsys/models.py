@@ -15,7 +15,7 @@ log = logging.getLogger(__name__)
 class CFModel:
     """EASE^R (sparsified) + PureSVD item factors + CB2CF bridge, trained on MovieLens-25M."""
 
-    def __init__(self, path):
+    def __init__(self, path, embed_model=None):
         self.ok = path.exists()
         if not self.ok:
             log.warning("CF artefacts missing at %s - collaborative channels disabled", path)
@@ -28,6 +28,19 @@ class CFModel:
         self.Q = z["svd_q"].astype(np.float32)
         self.pop = z["pop"].astype(np.float64)
         self.W, self.mu, self.b = z["bridge_w"], z["bridge_mu"], z["bridge_b"]
+        # A static (Model2Vec) embedding model lives in a different space: use its own bridge,
+        # trained by scripts/train_static_bridge.py on the same items and factor targets.
+        if embed_model and embed_model.startswith("minishlab/"):
+            alt = path.parent / f"bridge_{embed_model.split('/')[-1]}.npz"
+            if alt.exists():
+                zb = np.load(alt)
+                self.W, self.mu, self.b = zb["bridge_w"], zb["bridge_mu"], zb["bridge_b"]
+            else:
+                # keep the side-feature part of the bge bridge; zero weight on the (different) text space
+                log.warning("no bridge for %s at %s - cold-start bridge uses side features only", embed_model, alt)
+                side = self.W.shape[0] - 384
+                self.W = np.vstack([np.zeros((256, self.W.shape[1]), np.float32), self.W[-side:]])
+                self.mu = np.concatenate([np.zeros(256, np.float32), self.mu[-side:]])
         self.n = len(self.tmdb_ids)
 
     def known(self, tmdb_id):
@@ -91,11 +104,25 @@ class CatalogIndex:
         with self.lock:
             self.ids = list(ids)
             self.pos = {m: n for n, m in enumerate(self.ids)}
-            self.E = E if len(ids) else np.zeros((0, 384), np.float32)
+            self.E = E if len(ids) else np.zeros((0, self.embedder.dim), np.float32)
             self.recs = self.store.get_movies(self.ids)
             self.emb_detailed = {m for m, r in self.recs.items() if r.get("detailed")}
             self._dirty_tfidf = True
             self.F = None
+
+    def _append_vecs(self, A):
+        """Append rows to E using a buffer that doubles in capacity (amortised O(1) per row);
+        self.E stays a plain array view of the filled part. Call with self.lock held."""
+        n, k = len(self.E), len(A)
+        buf = getattr(self, "_Ebuf", None)
+        if buf is None or buf.shape[1] != A.shape[1] or n + k > len(buf) or not np.shares_memory(self.E, buf):
+            cap = max(1024, 2 * (n + k))
+            nb = np.zeros((cap, A.shape[1]), np.float32)
+            if n:
+                nb[:n] = self.E
+            self._Ebuf = buf = nb
+        buf[n:n + k] = A
+        self.E = buf[:n + k]
 
     def ensure(self, recs, inline=32):
         """Store + embed records (new ones, or ones that just gained credits/keywords).
@@ -155,7 +182,7 @@ class CatalogIndex:
     def _drain(self):
         while True:
             with self.lock:
-                batch = list(self._queue.values())[:16]
+                batch = list(self._queue.values())[:256 if getattr(self.embedder, "static", False) else 16]
                 for r in batch:
                     self._queue.pop(r["id"], None)
             if not batch:
@@ -183,8 +210,7 @@ class CatalogIndex:
             if add_ids:
                 self.pos.update({m: len(self.ids) + n for n, m in enumerate(add_ids)})
                 self.ids.extend(add_ids)
-                A = np.array(add_vecs, np.float32)
-                self.E = np.vstack([self.E, A]) if len(self.E) else A
+                self._append_vecs(np.array(add_vecs, np.float32))
 
     def vec(self, mid):
         with self.lock:
@@ -193,7 +219,13 @@ class CatalogIndex:
 
     def vecs(self, mids):
         with self.lock:
-            return np.vstack([self.E[self.pos[m]] if m in self.pos else np.zeros(self.E.shape[1] or 384, np.float32) for m in mids])
+            dim = self.E.shape[1] or self.embedder.dim
+            rows = np.array([self.pos.get(m, -1) for m in mids], dtype=np.int64)
+            out = np.zeros((len(mids), dim), np.float32)
+            ok = rows >= 0
+            if ok.any() and len(self.E):
+                out[ok] = self.E[rows[ok]]
+            return out
 
     def features(self, mids):
         with self.lock:
@@ -207,20 +239,46 @@ class CatalogIndex:
         n_now = len(self.recs)
         return n_now - n_then > max(300, 0.05 * n_then) or (n_now != n_then and time.time() - t_then > 600)
 
+    def _refresh_async(self, name, build):
+        """Rebuild an index on a background thread (one at a time per index) while requests keep
+        using the previous one: a request never waits for a rebuild once a first index exists."""
+        busy = self.__dict__.setdefault("_rebuilding", set())
+        if name in busy:
+            return
+        busy.add(name)
+
+        def run():
+            try:
+                build()
+            except Exception as e:  # noqa: BLE001
+                log.warning("%s rebuild failed: %s", name, e)
+            finally:
+                busy.discard(name)
+        threading.Thread(target=run, daemon=True).start()
+
+    def _build_plot(self):
+        with self.lock:
+            ids = list(self.recs)
+            docs = [" ".join([self.recs[m].get("title") or "", self.recs[m].get("overview") or "",
+                              self.recs[m].get("tagline") or "", " ".join(self.recs[m].get("keywords") or [])])
+                    for m in ids]
+        vec = TfidfVectorizer(stop_words="english", sublinear_tf=True, min_df=1, ngram_range=(1, 2),
+                              max_features=400_000)
+        M = vec.fit_transform(docs)          # outside the lock: requests continue meanwhile
+        with self.lock:
+            self._plot = (vec, M, ids)
+            self._plot_built = (len(ids), time.time())
+
     def plot_index(self):
         """TF-IDF over synopsis + tagline + themes + title: the lexical half of hybrid retrieval,
         catching rare exact words ("mimicry", "slippers") that dense embeddings blur."""
         with self.lock:
-            if self._plot is None or self._stale(self._plot_built):
-                ids = list(self.recs)
-                docs = [" ".join([self.recs[m].get("title") or "", self.recs[m].get("overview") or "",
-                                  self.recs[m].get("tagline") or "", " ".join(self.recs[m].get("keywords") or [])])
-                        for m in ids]
-                vec = TfidfVectorizer(stop_words="english", sublinear_tf=True, min_df=1, ngram_range=(1, 2),
-                                      max_features=400_000)
-                self._plot = (vec, vec.fit_transform(docs), ids)
-                self._plot_built = (len(ids), time.time())
-            return self._plot
+            first, stale = self._plot is None, self._plot is None or self._stale(self._plot_built)
+        if first:
+            self._build_plot()
+        elif stale:
+            self._refresh_async("plot", self._build_plot)
+        return self._plot
 
     def plot_search(self, text, k=150, restrict=None):
         vec, M, ids = self.plot_index()
@@ -246,18 +304,26 @@ class CatalogIndex:
         s[[n for n, r in enumerate(rows) if r < 0]] = 0
         return s
 
+    def _build_tfidf(self):
+        t0 = time.time()
+        with self.lock:
+            ids = list(self.recs)
+            soups = [lexical_soup(self.recs[m]) or "_" for m in ids]
+        vec = TfidfVectorizer(token_pattern=r"\S+", sublinear_tf=True, min_df=1)
+        M = vec.fit_transform(soups)
+        with self.lock:
+            self._tfidf = (vec, M, {m: n for n, m in enumerate(ids)})
+            self._tfidf_built = (len(ids), time.time())
+        log.info("tf-idf rebuilt over %d movies in %.2fs", len(ids), time.time() - t0)
+
     def tfidf(self):
         with self.lock:
-            if self._tfidf is None or self._stale(self._tfidf_built):
-                t0 = time.time()
-                ids = list(self.recs)
-                soups = [lexical_soup(self.recs[m]) or "_" for m in ids]
-                vec = TfidfVectorizer(token_pattern=r"\S+", sublinear_tf=True, min_df=1)
-                M = vec.fit_transform(soups)
-                self._tfidf = (vec, M, {m: n for n, m in enumerate(ids)})
-                self._tfidf_built = (len(ids), time.time())
-                log.info("tf-idf rebuilt over %d movies in %.2fs", len(ids), time.time() - t0)
-            return self._tfidf
+            first, stale = self._tfidf is None, self._tfidf is None or self._stale(self._tfidf_built)
+        if first:
+            self._build_tfidf()
+        elif stale:
+            self._refresh_async("tfidf", self._build_tfidf)
+        return self._tfidf
 
     def lexical_scores(self, soup_text, mids):
         vec, M, pos = self.tfidf()

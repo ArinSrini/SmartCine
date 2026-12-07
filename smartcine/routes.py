@@ -1,5 +1,6 @@
 """HTTP API + pages. The product is the chat assistant; each recommended movie opens a
 dedicated movie page (/movie/<id>)."""
+import math
 import json
 import random
 import time
@@ -295,6 +296,60 @@ def profile():
 def reset():
     sc()["store"].reset_user(uid())
     return jsonify(ok=True)
+
+
+# ------------------------------------------------------------------ portable profile
+# Free hosts wipe the server's disk when the app sleeps. The browser keeps a copy of the
+# visitor's likes, My List and learned channel weights (localStorage) and hands it back here,
+# so personalisation survives restarts without any server-side database.
+@bp.get("/api/profile/export")
+def profile_export():
+    return jsonify(sc()["store"].export_user(uid()))
+
+
+def _num(x, lo=-1e9, hi=1e9):
+    x = float(x)
+    if not math.isfinite(x) or not lo <= x <= hi:
+        raise ValueError(x)
+    return x
+
+
+@bp.post("/api/profile/restore")
+def profile_restore():
+    from .recsys.engine import ARMS
+    user, st = uid(), sc()["store"]
+    if st.has_user(user):
+        return jsonify(restored=False, reason="already present")
+    b = request.get_json(force=True, silent=True) or {}
+    fb, bandit, imps = [], {}, []
+    try:
+        for f in (b.get("feedback") or [])[:2000]:
+            kind = str(f["kind"])
+            if kind in ("like", "dislike", "list", "seen"):
+                fb.append((int(f["movie_id"]), _num(f.get("signal", 1.0), -10, 10), kind, _num(f.get("ts", 0), 0, 1e11)))
+        for arm, ab in (b.get("bandit") or {}).items():
+            if arm in ARMS:
+                bandit[arm] = (_num(ab[0], 0.01, 1e6), _num(ab[1], 0.01, 1e6))
+        for im in (b.get("impressions") or [])[:500]:
+            arms = {str(a): _num(v, -1e3, 1e3) for a, v in (im.get("arms") or {}).items() if a in ARMS}
+            imps.append((int(im["movie_id"]), arms, _num(im.get("ts", 0), 0, 1e11)))
+    except (KeyError, TypeError, ValueError, IndexError):
+        return jsonify(error="bad profile"), 400
+    st.import_user(user, fb, bandit, imps)
+    # re-fetch the liked / listed movies in the background so My List shows posters again
+    e = sc()["engine"]
+    missing = [m for m in {m for m, *_ in fb} if not st.get_movie(m)][:300]
+    if missing:
+        for m in missing:
+            e.pool.submit(_safe_details, e, m)
+    return jsonify(restored=True, feedback=len(fb), arms=len(bandit), impressions=len(imps))
+
+
+def _safe_details(engine, mid):
+    try:
+        engine.details(mid)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 # ------------------------------------------------------------------ monthly refresh

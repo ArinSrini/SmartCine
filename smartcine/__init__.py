@@ -24,7 +24,7 @@ def create_app(cfg=Config, warm=True):
     tmdb = TMDB(cfg, store)
     embedder = Embedder(cfg.EMBED_MODEL, cfg.EMBED_CACHE)
     catalog = CatalogIndex(store, embedder, cfg.EMBED_MODEL)
-    cf = CFModel(cfg.MODEL_DIR / "cf_models.npz")
+    cf = CFModel(cfg.MODEL_DIR / "cf_models.npz", cfg.EMBED_MODEL if embedder.available else None)
     engine = Engine(tmdb, store, catalog, cf, embedder, cfg)
     app.extensions["smartcine"] = dict(store=store, tmdb=tmdb, catalog=catalog, cf=cf, engine=engine,
                                        parser=QueryParser(tmdb), embedder=embedder)

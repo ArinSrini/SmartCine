@@ -15,6 +15,7 @@ COPY --chown=user requirements.txt .
 RUN pip install -r requirements.txt gunicorn
 
 COPY --chown=user . .
+RUN mkdir -p instance && chown -R user:user /home/user/app
 USER user
 
 # Bake the 65 MB sentence-embedding model into the image so cold starts are fast.
