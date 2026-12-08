@@ -341,7 +341,7 @@ Re-run `bash deploy/cloudrun.sh` (after `git pull`) to deploy new changes.
 | max instances **1** | traffic spikes or bots cannot multiply the bill |
 | request-based billing | CPU is billed only while a request is being answered |
 | 1 vCPU · 2 GiB | the free 180,000 vCPU-s and 360,000 GiB-s both last about 50 *active* hours a month |
-| image cleanup policy | only the newest image (~265 MB) is kept, inside the free 0.5 GB of Artifact Registry |
+| image pruning | after each deploy, older images are deleted (never the one the live app uses), so storage stays at one ~265 MB image, inside the free 0.5 GB |
 | source cleanup | uploaded source archives are deleted after each build |
 | month-end refresh in-request | the refresh runs inside one request, so no always-on CPU is needed |
 

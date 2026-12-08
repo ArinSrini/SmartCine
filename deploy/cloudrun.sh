@@ -14,7 +14,7 @@
 #   - max instances 1 (bots or traffic spikes cannot multiply the bill)
 #   - request-based billing (CPU is only billed while a request is being answered)
 #   - 1 vCPU / 2 GiB: the free 180,000 vCPU-s and 360,000 GiB-s both last ~50 active hours a month
-#   - Artifact Registry keeps only the newest image (one ~265 MB image fits the free 0.5 GB)
+#   - old images are deleted after each deploy, never the serving one (~265 MB fits the free 0.5 GB)
 #   - uploaded source archives are deleted after the build
 # Also set a budget alert and a Cloud Run spend cap in Billing -> Budgets & alerts (see README).
 set -euo pipefail
@@ -75,18 +75,29 @@ gcloud run deploy "${SERVICE}" \
   --set-env-vars "^@^TMDB_REGION=IN@TMDB_READ_TOKEN=${TMDB_READ_TOKEN}@REFRESH_TOKEN=${REFRESH_TOKEN}@SMARTCINE_AUTO_REFRESH=0@OMP_NUM_THREADS=1@OPENBLAS_NUM_THREADS=1@MALLOC_ARENA_MAX=2" \
   --quiet
 
-echo "Keeping only the newest container image (free storage is 0.5 GB)..."
-POLICY="$(mktemp)"
-cat > "${POLICY}" <<'JSON'
-[
-  {"name": "keep-newest", "action": {"type": "Keep"}, "mostRecentVersions": {"keepCount": 1}},
-  {"name": "delete-older", "action": {"type": "Delete"}, "condition": {"tagState": "ANY"}}
-]
-JSON
-gcloud artifacts repositories set-cleanup-policies cloud-run-source-deploy \
-  --project "${PROJECT}" --location "${REGION}" --policy "${POLICY}" --quiet >/dev/null \
-  || echo "  (could not set the cleanup policy; set 'keep most recent 1' on cloud-run-source-deploy in the console)"
-rm -f "${POLICY}"
+echo "Removing older container images (the image the live app uses is never touched)..."
+# Earlier versions of this script set an Artifact Registry cleanup policy. A policy can delete the
+# image the running revision needs, after which new instances cannot start, so remove it and prune
+# explicitly instead: keep the serving image (and anything we cannot identify), delete the rest.
+gcloud artifacts repositories delete-cleanup-policies cloud-run-source-deploy \
+  --project "${PROJECT}" --location "${REGION}" --policynames keep-newest,delete-older --quiet >/dev/null 2>&1 || true
+REV="$(gcloud run services describe "${SERVICE}" --project "${PROJECT}" --region "${REGION}" \
+  --format 'value(status.latestReadyRevisionName)')"
+SERVING="$(gcloud run revisions describe "${REV}" --project "${PROJECT}" --region "${REGION}" \
+  --format 'value(status.imageDigest)' 2>/dev/null || true)"
+if [[ "${SERVING}" == *@sha256:* ]]; then
+  KEEP="${SERVING##*@}"
+  REPO="${REGION}-docker.pkg.dev/${PROJECT}/cloud-run-source-deploy"
+  gcloud artifacts docker images list "${REPO}" --project "${PROJECT}" --format 'value(package,version)' 2>/dev/null \
+  | while read -r PKG VER; do
+      if [ -n "${VER}" ] && [ "${VER}" != "${KEEP}" ]; then
+        gcloud artifacts docker images delete "${PKG}@${VER}" --delete-tags --quiet >/dev/null 2>&1 \
+          && echo "  deleted old image ${VER:0:19}"
+      fi
+    done
+else
+  echo "  (could not identify the serving image; nothing deleted)"
+fi
 
 echo "Removing uploaded source archives..."
 for b in $(gcloud storage buckets list --project "${PROJECT}" --format 'value(name)' 2>/dev/null \
